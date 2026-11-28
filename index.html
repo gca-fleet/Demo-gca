@@ -339,6 +339,15 @@ input[type="file"] { display: none; }
     <div class="page-title">Véhicules</div>
     <button class="btn btn-orange btn-sm" onclick="openAddVehicle()">+ Ajouter</button>
   </div>
+  <div class="form-group" style="margin-bottom:12px">
+    <select class="form-input" id="vehicleGroupFilter" onchange="filterVehicles(this.value)">
+      <option value="all">Tous les groupes</option>
+      <option value="Tracteurs de démonstration">Tracteurs de démonstration</option>
+      <option value="Tracteurs relais">Tracteurs relais</option>
+      <option value="Tracteurs de location">Tracteurs de location</option>
+      <option value="Voitures de courtoisie">Voitures de courtoisie</option>
+    </select>
+  </div>
   <div id="vehicleList"></div>
 </div>
 
@@ -558,6 +567,14 @@ input[type="file"] { display: none; }
     <div class="modal-body">
       <div class="form-group"><label class="form-label">Immatriculation</label><input type="text" class="form-input" id="vehImmat" placeholder="AB-123-CD" style="text-transform:uppercase;font-size:18px;font-weight:700;letter-spacing:2px"></div>
       <div class="form-group"><label class="form-label">Modèle</label><input type="text" class="form-input" id="vehModele" placeholder="ex: XF 480"></div>
+      <div class="form-group"><label class="form-label">Groupe</label>
+        <select class="form-input" id="vehGroupe">
+          <option value="Tracteurs de démonstration">Tracteurs de démonstration</option>
+          <option value="Tracteurs relais">Tracteurs relais</option>
+          <option value="Tracteurs de location">Tracteurs de location</option>
+          <option value="Voitures de courtoisie">Voitures de courtoisie</option>
+        </select>
+      </div>
       <div class="section-title">Photo & présentation</div>
       <div class="form-group">
         <label class="form-label">Photo du véhicule</label>
@@ -682,11 +699,24 @@ var APP = {
   currentMonth: new Date(),
   selectedVehicleId: null,
   resaFilter: 'current',
-  docsFilter: 'all'
+  docsFilter: 'all',
+  vehicleGroupFilter: 'all'
 };
 
 var RESA_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur', 'Rapport Conso'];
 var VEH_DOCS = ['Carte Grise', 'Certificat Homologation', 'Agrément ADR'];
+var DEFAULT_VEHICLE_GROUP = 'Tracteurs de démonstration';
+var VEHICLE_GROUPS = [
+  'Tracteurs de démonstration',
+  'Tracteurs relais',
+  'Tracteurs de location',
+  'Voitures de courtoisie'
+];
+
+function getVehicleGroup(v) {
+  if(v && v.groupe && VEHICLE_GROUPS.indexOf(v.groupe)>=0) return v.groupe;
+  return DEFAULT_VEHICLE_GROUP;
+}
 
 // =============================================
 // UTILS
@@ -4553,14 +4583,28 @@ function genPdfReprise(repriseId) {
 // =============================================
 // VÉHICULES
 // =============================================
+function filterVehicles(group) {
+  APP.vehicleGroupFilter=group||'all';
+  renderVehicleList();
+}
+
 function renderVehicleList() {
   var html='';
+  var filterEl=document.getElementById('vehicleGroupFilter');
+  if(filterEl && filterEl.value!==APP.vehicleGroupFilter) filterEl.value=APP.vehicleGroupFilter;
+  var list=APP.vehicles.slice();
+  if(APP.vehicleGroupFilter && APP.vehicleGroupFilter!=='all') {
+    list=list.filter(function(v){ return getVehicleGroup(v)===APP.vehicleGroupFilter; });
+  }
   if(APP.vehicles.length===0) {
     html='<div class="empty-state"><div class="empty-icon">🚛</div><div class="empty-text">Aucun véhicule</div><div class="empty-sub">Ajoutez vos véhicules de démonstration</div></div>';
+  } else if(list.length===0) {
+    html='<div class="empty-state"><div class="empty-icon">🚛</div><div class="empty-text">Aucun véhicule dans ce groupe</div><div class="empty-sub">Changez de filtre ou ajoutez un véhicule</div></div>';
   }
   var today=toDateStr(new Date());
-  for(var i=0;i<APP.vehicles.length;i++) {
-    var v=APP.vehicles[i];
+  for(var i=0;i<list.length;i++) {
+    var v=list[i];
+    var groupe=getVehicleGroup(v);
     var resaCount=APP.reservations.filter(function(r){return r.vehicle_id===v.id;}).length;
     var docsHtml='';
     for(var k=0;k<VEH_DOCS.length;k++) {
@@ -4569,6 +4613,7 @@ function renderVehicleList() {
     }
 
     var infoHtml='';
+    infoHtml+='<div class="info-row"><span class="info-label">Groupe</span><span class="info-value">'+esc(groupe)+'</span></div>';
     if(v.modele) infoHtml+='<div class="info-row"><span class="info-label">Modèle</span><span class="info-value">'+esc(v.modele)+'</span></div>';
 
     // Indicateurs synchronisés avec le dernier retour de prêt
@@ -4596,7 +4641,7 @@ function renderVehicleList() {
     html+='<div class="card">'+
       '<div class="card-header">'+
       '<img src="'+(v.photo_url||LOGO_B64)+'" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:'+(v.photo_url?'cover':'contain')+';background:white;border:1px solid var(--gray-light);flex-shrink:0;margin-right:10px">'+
-      '<div style="flex:1;min-width:0"><div class="card-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(v.immat)+'</div><div class="card-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(v.modele?esc(v.modele)+' · ':'')+resaCount+' réservation(s)</div></div>'+
+      '<div style="flex:1;min-width:0"><div class="card-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(v.immat)+'</div><div class="card-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(groupe)+(v.modele?' · '+esc(v.modele):'')+' · '+resaCount+' réservation(s)</div></div>'+
       '<div class="card-header-actions">'+
       '<button class="btn btn-light btn-sm" onclick="openVehicleHistory(\''+v.id+'\')">🕒 Historique</button>'+
       '<button class="btn btn-light btn-sm" onclick="openVehicleDocs(\''+v.id+'\')">📄 Docs</button>'+
@@ -4640,6 +4685,7 @@ function openAddVehicle() {
     document.getElementById('modalVehicleTitle').textContent='Nouveau véhicule';
   document.getElementById('vehImmat').value='';
   document.getElementById('vehModele').value='';
+  document.getElementById('vehGroupe').value=DEFAULT_VEHICLE_GROUP;
   document.getElementById('vehKm').value='';
   document.getElementById('vehCT').value='';
   document.getElementById('vehChrono').value='';
@@ -4662,6 +4708,7 @@ function editVehicle(id) {
   document.getElementById('modalVehicleTitle').textContent='Modifier véhicule';
   document.getElementById('vehImmat').value=v.immat;
   document.getElementById('vehModele').value=v.modele||'';
+  document.getElementById('vehGroupe').value=getVehicleGroup(v);
   document.getElementById('vehKm').value=v.kilometrage_actuel||'';
   document.getElementById('vehCT').value=v.date_controle_technique||'';
   document.getElementById('vehChrono').value=v.date_chronotachygraphe||'';
@@ -4693,9 +4740,13 @@ function saveVehicle() {
   if((atelierDebut&&!atelierFin)||(!atelierDebut&&atelierFin)) { showAlert("Veuillez renseigner les dates de début ET de fin d'immobilisation atelier."); return; }
   if(atelierDebut&&atelierFin&&atelierFin<atelierDebut) { showAlert("La date de fin atelier doit être postérieure à la date de début."); return; }
 
+  var groupe=document.getElementById('vehGroupe').value;
+  if(VEHICLE_GROUPS.indexOf(groupe)<0) groupe=DEFAULT_VEHICLE_GROUP;
+
   var data={
     immat:immat,
     modele:document.getElementById('vehModele').value.trim()||null,
+    groupe:groupe,
     note_commerciale:document.getElementById('vehNote').value.trim()||null,
     kilometrage_actuel:parseInt(document.getElementById('vehKm').value)||0,
     date_controle_technique:document.getElementById('vehCT').value||null,
