@@ -361,7 +361,7 @@ input[type="file"] { display: none; }
 <div class="page" id="page-documents">
   <div class="page-header-sticky">
     <div class="page-title">Documents</div>
-    <button class="btn btn-primary btn-sm" id="archiveBtn" style="display:none" onclick="openArchiveModal()">📦 Archiver</button>
+    <button class="btn btn-primary btn-sm" id="archiveBtn" style="display:none" onclick="openArchiveModal()">📦 Nettoyage</button>
   </div>
   <div class="form-group">
     <input type="text" class="form-input" id="docSearch" placeholder="🔍 Rechercher..." oninput="renderDocsList()">
@@ -697,13 +697,20 @@ input[type="file"] { display: none; }
   <div class="modal">
     <div class="modal-handle"></div>
     <div class="modal-header">
-      <div class="modal-title">Exporter et archiver</div>
+      <div class="modal-title">Nettoyage des prêts terminés</div>
       <button class="modal-close" onclick="closeModal('modalArchive')">✕</button>
     </div>
     <div class="modal-body">
-      <p style="font-size:13px;color:var(--gray);margin-bottom:14px">Génère un PDF complet de toutes les réservations antérieures à une date donnée, puis supprime ces données de Supabase pour libérer du stockage.</p>
-      <div class="form-group"><label class="form-label">Archiver avant le</label><input type="date" class="form-input" id="archiveDate"></div>
-      <button class="btn btn-orange btn-full" onclick="doArchive()">📄 Générer PDF et archiver</button>
+      <p style="font-size:13px;color:var(--gray);margin-bottom:10px">Uniquement les prêts <strong>terminés</strong> (date de fin passée). Les prêts <strong>en cours</strong> et les <strong>départs futurs</strong> ne sont jamais touchés.</p>
+      <div id="archiveCompletedCount" style="background:var(--light);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:14px;color:var(--blue)">—</div>
+
+      <div class="section-title" style="margin-top:0">1 · Sauvegarder</div>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Télécharge un ZIP unique contenant un dossier par prêt terminé (fiches, documents, photos, PDF).</p>
+      <button class="btn btn-orange btn-full" style="margin-bottom:16px" onclick="downloadCompletedResasZips()">📦 Télécharger les ZIP des prêts terminés</button>
+
+      <div class="section-title">2 · Supprimer</div>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Supprime définitivement les prêts terminés et leurs fichiers. Faites l’étape 1 avant.</p>
+      <button class="btn btn-danger btn-full" onclick="deleteCompletedResas()">🗑️ Supprimer les prêts terminés</button>
     </div>
   </div>
 </div>
@@ -2909,14 +2916,12 @@ function downloadAllDemoZip(resaId) { downloadZip(resaId, 'all'); }
 function downloadZipDepart(resaId) { downloadZip(resaId, 'depart'); }
 function downloadZipRetour(resaId) { downloadZip(resaId, 'retour'); }
 
-function downloadZip(resaId, scope) {
-  var r=getResa(resaId); if(!r) return;
+function addResaToZip(zip, r, folderPrefix, scope) {
+  scope=scope||'all';
+  var prefix=folderPrefix?String(folderPrefix).replace(/\/$/,'')+'/':'';
   var veh=getVehicle(r.vehicle_id);
-  showLoader('Création du ZIP...');
-  var zip=new JSZip();
   var promises=[];
 
-  // Info fiche texte
   var fiche='RÉSERVATION '+r.id+'\n';
   fiche+='Véhicule: '+(veh?veh.immat:'-')+'\n';
   fiche+='Agent DAF Trucks: '+getVendeurDisplay(r.vendeur)+'\n';
@@ -2937,9 +2942,8 @@ function downloadZip(resaId, scope) {
   fiche+='Assurance vérifiée: '+(r.assurance_verifiee?'Oui':'Non')+'\n';
   fiche+='Contrat de prêt vérifié: '+(r.contrat_verifie?'Oui':'Non')+'\n';
   fiche+='Note: '+(r.note||'-')+'\n';
-  zip.file('fiche_reservation.txt', fiche);
+  zip.file(prefix+'fiche_reservation.txt', fiche);
 
-  // Documents réservation (selon le scope)
   var resaDocsForScope=RESA_DOCS;
   if(scope==='depart') resaDocsForScope=['Contrat de Prêt','Assurance','Permis Chauffeur'];
   if(scope==='retour') resaDocsForScope=['Rapport Conso'];
@@ -2949,13 +2953,12 @@ function downloadZip(resaId, scope) {
     for(var dfi=0;dfi<docFilesZip.length;dfi++) {
       (function(url, name){
         promises.push(fetch(url).then(function(resp){return resp.blob();}).then(function(blob){
-          zip.file('documents/'+name, blob);
+          zip.file(prefix+'documents/'+name, blob);
         }).catch(function(){}));
       })(docFilesZip[dfi].url, (dfi+1)+'_'+(docFilesZip[dfi].name||resaDocsForScope[k]+'.pdf'));
     }
   }
 
-  // Documents véhicule (carte grise, certificat homologation, agrément ADR) — toujours inclus
   if(veh) {
     for(var vk=0;vk<VEH_DOCS.length;vk++) {
       var vkey='doc_'+slugify(VEH_DOCS[vk]);
@@ -2963,14 +2966,13 @@ function downloadZip(resaId, scope) {
       for(var vfi=0;vfi<vehDocFilesZip.length;vfi++) {
         (function(url, name){
           promises.push(fetch(url).then(function(resp){return resp.blob();}).then(function(blob){
-            zip.file('documents_vehicule/'+name, blob);
+            zip.file(prefix+'documents_vehicule/'+name, blob);
           }).catch(function(){}));
         })(vehDocFilesZip[vfi].url, (vfi+1)+'_'+(vehDocFilesZip[vfi].name||VEH_DOCS[vk]+'.pdf'));
       }
     }
   }
 
-  // Photos (selon le scope)
   var allPhotos=[];
   if(scope==='all'||scope==='depart') {
     allPhotos=allPhotos.concat((r.photos_depart||[]).map(function(u,i){return{url:u,name:'photos_depart/photo_'+(i+1)+'.jpg'};}));
@@ -2982,12 +2984,11 @@ function downloadZip(resaId, scope) {
   for(var p=0;p<allPhotos.length;p++) {
     (function(item){
       promises.push(fetch(item.url).then(function(resp){return resp.blob();}).then(function(blob){
-        zip.file(item.name, blob);
+        zip.file(prefix+item.name, blob);
       }).catch(function(){}));
     })(allPhotos[p]);
   }
 
-  // Notes dégâts visibles constatés (retour uniquement)
   if(scope==='all'||scope==='retour') {
     var pdg=r.photos_degradation||[];
     if(pdg.length>0) {
@@ -2995,23 +2996,30 @@ function downloadZip(resaId, scope) {
       for(var n=0;n<pdg.length;n++) {
         notes+='Photo '+(n+1)+': '+(pdg[n].note||'(sans description)')+'\n';
       }
-      zip.file('photos_degradation/notes.txt', notes);
+      zip.file(prefix+'photos_degradation/notes.txt', notes);
     }
   }
 
-  // PDF Départ et/ou Retour (selon le scope)
   if(scope==='all'||scope==='depart') {
-    promises.push(genPdfConfirmation(resaId, 'depart', 'blob').then(function(result){
-      if(result && result.blob) zip.file(result.filename, result.blob);
+    promises.push(genPdfConfirmation(r.id, 'depart', 'blob').then(function(result){
+      if(result && result.blob) zip.file(prefix+result.filename, result.blob);
     }).catch(function(e){console.error('PDF départ ignoré:',e);}));
   }
   if(scope==='all'||scope==='retour') {
-    promises.push(genPdfConfirmation(resaId, 'retour', 'blob').then(function(result){
-      if(result && result.blob) zip.file(result.filename, result.blob);
+    promises.push(genPdfConfirmation(r.id, 'retour', 'blob').then(function(result){
+      if(result && result.blob) zip.file(prefix+result.filename, result.blob);
     }).catch(function(e){console.error('PDF retour ignoré:',e);}));
   }
 
-  Promise.all(promises).then(function(){
+  return Promise.all(promises);
+}
+
+function downloadZip(resaId, scope) {
+  var r=getResa(resaId); if(!r) return;
+  var veh=getVehicle(r.vehicle_id);
+  showLoader('Création du ZIP...');
+  var zip=new JSZip();
+  addResaToZip(zip, r, '', scope).then(function(){
     return zip.generateAsync({type:'blob'});
   }).then(function(content){
     hideLoader();
@@ -4085,112 +4093,92 @@ function renderDocsList() {
 }
 
 // =============================================
-// ARCHIVE
+// NETTOYAGE (prêts terminés uniquement)
 // =============================================
-function openArchiveModal() {
+function getCompletedReservations() {
   var today=toDateStr(new Date());
-  document.getElementById('archiveDate').value=today;
+  return APP.reservations.filter(function(r){ return r.date_end < today; });
+}
+
+function updateArchiveCompletedCount() {
+  var el=document.getElementById('archiveCompletedCount');
+  if(!el) return;
+  var n=getCompletedReservations().length;
+  el.textContent=n===0
+    ? 'Aucun prêt terminé sur ce site'
+    : (n+' prêt'+(n>1?'s':'')+' terminé'+(n>1?'s':'')+' · en cours / futurs intacts');
+}
+
+function openArchiveModal() {
+  updateArchiveCompletedCount();
   openModal('modalArchive');
 }
 
-function doArchive() {
-  var cutoff=document.getElementById('archiveDate').value;
-  if(!cutoff) { showAlert("Veuillez choisir une date avant d'archiver."); return; }
-  var toArchive=APP.reservations.filter(function(r){return r.date_end<cutoff;});
-  if(toArchive.length===0) { showAlert('Aucune réservation terminée avant cette date.'); return; }
+function resaZipFolderName(r, index) {
+  var veh=getVehicle(r.vehicle_id);
+  var immat=(veh&&veh.immat)?veh.immat:'veh';
+  var idShort=String(r.id||'').replace(/-/g,'').slice(0,8)||String(index+1);
+  return (immat+'_'+r.date_start+'_'+r.date_end+'_'+idShort).replace(/[^a-zA-Z0-9_\-]/g,'_');
+}
 
-  showLoader('Génération du PDF d\'archive...');
-  var jsPDF=window.jspdf.jsPDF;
-  var doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
-  var margin=18, pageW=210;
-  var y;
+function downloadCompletedResasZips() {
+  var list=getCompletedReservations();
+  if(list.length===0) { showAlert('Aucun prêt terminé à télécharger.\nLes prêts en cours et futurs sont exclus.'); return; }
+  if(!confirm('Télécharger un ZIP regroupant '+list.length+' prêt(s) TERMINÉ(S) ?\n\nLes prêts en cours et les départs futurs ne sont pas inclus.')) return;
 
-  // Bandeau bleu avec logo
-  var headerH=34;
-  doc.setFillColor(0,48,135);
-  doc.rect(0, 0, pageW, headerH, 'F');
-  try {
-    var logoRatio=1.836, logoBoxH=headerH-12, logoBoxW=logoBoxH*logoRatio+6;
-    doc.setFillColor(255,255,255);
-    doc.roundedRect(margin, 6, logoBoxW, logoBoxH, 1.5, 1.5, 'F');
-    var logoH=logoBoxH-4, logoW=logoH*logoRatio;
-    doc.addImage(LOGO_B64,'JPEG',margin+3,8,logoW,logoH);
-  } catch(e){}
-  doc.setTextColor(255,255,255);
-  doc.setFont(undefined,'normal');
-  doc.setFontSize(8.5);
-  doc.text('GCA MARSEILLE — DAF TRUCKS', pageW-margin, 13, {align:'right'});
-  doc.setFontSize(16);
-  doc.setFont(undefined,'bold');
-  doc.text('ARCHIVE RÉSERVATIONS', pageW-margin, 24, {align:'right'});
-  doc.setFillColor(232,96,28);
-  doc.rect(0, headerH, pageW, 1.2, 'F');
-
-  y=headerH+10;
-  doc.setFontSize(9);
-  doc.setFont(undefined,'normal');
-  doc.setTextColor(100,100,100);
-  doc.text('Avant le '+formatDate(cutoff), margin, y);
-  y+=8;
-
-  for(var ri=0;ri<toArchive.length;ri++) {
-    var r=toArchive[ri];
-    var veh=getVehicle(r.vehicle_id);
-    var immat=veh?veh.immat:'?';
-
-    if(y>250) { doc.addPage(); y=margin; }
-
-    doc.setDrawColor(0,48,135);
-    doc.setLineWidth(0.3);
-    doc.line(margin,y,pageW-margin,y);
-    y+=4;
-
-    doc.setFontSize(11);
-    doc.setFont(undefined,'bold');
-    doc.setTextColor(0,48,135);
-    doc.text(immat+' · '+r.vendeur+' · '+formatDate(r.date_start)+' → '+formatDate(r.date_end), margin, y);
-    y+=5;
-
-    doc.setFontSize(8);
-    doc.setFont(undefined,'normal');
-    doc.setTextColor(0,0,0);
-    if(r.entreprise) { doc.text('Entreprise: '+r.entreprise, margin, y); y+=4; }
-    if(r.chauffeur_nom||r.chauffeur_prenom) { doc.text('Chauffeur: '+((r.chauffeur_prenom||'')+' '+(r.chauffeur_nom||'')).trim()+(r.chauffeur_telephone?' ('+r.chauffeur_telephone+')':''), margin, y); y+=4; }
-    if(r.note) { doc.text('Note: '+r.note.substr(0,80), margin, y); y+=4; }
-
-    var docStatus='';
-    for(var k=0;k<RESA_DOCS.length;k++) {
-      var dk='doc_'+slugify(RESA_DOCS[k]);
-      docStatus+=(r[dk]?'✓':'✗')+' '+RESA_DOCS[k].split(' ')[0]+'  ';
-    }
-    doc.text(docStatus, margin, y); y+=4;
-    doc.text('Photos départ: '+(r.photos_depart||[]).length+' · Photos retour: '+(r.photos_retour||[]).length, margin, y);
-    y+=8;
+  showLoader('Préparation ZIP 0/'+list.length+'...');
+  var master=new JSZip();
+  var chain=Promise.resolve();
+  for(var i=0;i<list.length;i++) {
+    (function(r, idx){
+      chain=chain.then(function(){
+        showLoader('Préparation ZIP '+(idx+1)+'/'+list.length+'...');
+        return addResaToZip(master, r, resaZipFolderName(r, idx), 'all');
+      });
+    })(list[i], i);
   }
-
-  addFooter(doc, pageW, 297, margin);
-  doc.save('archive_gca_daf_avant_'+cutoff+'.pdf');
-
-  if(confirm(toArchive.length+' réservation(s) exportées.\nSupprimer ces données de Supabase pour libérer du stockage ?')) {
-    showLoader('Suppression...');
-    var ids=toArchive.map(function(r){return r.id;});
-    Promise.all(ids.map(function(id){return deleteReservationFiles(id);})).then(function(){
-      return sb.from('reservations').delete().in('id',ids);
-    }).then(function(res){
-      if(res.error) throw res.error;
-      return loadReservations();
-    }).then(function(){
-      hideLoader();
-      closeModal('modalArchive');
-      render();
-      updateStorageBar();
-      showToast(toArchive.length+' réservation(s) archivées');
-    }).catch(function(e){hideLoader();showToast('Erreur suppression');console.error(e);});
-  } else {
+  chain.then(function(){
+    showLoader('Compression du fichier...');
+    return master.generateAsync({type:'blob'});
+  }).then(function(content){
     hideLoader();
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(content);
+    a.download='prets_termines_'+toDateStr(new Date())+'.zip';
+    a.click();
+    showToast(list.length+' prêt(s) exporté(s) en ZIP');
+  }).catch(function(e){
+    hideLoader();
+    showToast('Erreur ZIP: '+(e.message||''));
+    console.error(e);
+  });
+}
+
+function deleteCompletedResas() {
+  var list=getCompletedReservations();
+  if(list.length===0) { showAlert('Aucun prêt terminé à supprimer.\nLes prêts en cours et futurs sont exclus.'); return; }
+  if(!confirm('⚠️ Supprimer définitivement '+list.length+' prêt(s) TERMINÉ(S) ?\n\n• Prêts en cours : conservés\n• Départs futurs : conservés\n\nAvez-vous bien téléchargé les ZIP (étape 1) ?\nCette action est irréversible.')) return;
+  if(!confirm('Confirmation finale : supprimer '+list.length+' prêt(s) terminé(s) maintenant ?')) return;
+
+  showLoader('Suppression...');
+  var ids=list.map(function(r){return r.id;});
+  Promise.all(ids.map(function(id){return deleteReservationFiles(id);})).then(function(){
+    return sb.from('reservations').delete().in('id',ids);
+  }).then(function(res){
+    if(res.error) throw res.error;
+    return loadReservations();
+  }).then(function(){
+    hideLoader();
+    updateArchiveCompletedCount();
     closeModal('modalArchive');
-    showToast('PDF téléchargé (données conservées)');
-  }
+    render();
+    updateStorageBar();
+    showToast(list.length+' prêt(s) terminé(s) supprimé(s)');
+  }).catch(function(e){
+    hideLoader();
+    showToast('Erreur suppression');
+    console.error(e);
+  });
 }
 
 // Supprime tous les fichiers du storage associés à une réservation (photos, signatures, documents)
