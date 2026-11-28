@@ -35,6 +35,12 @@
 html { overflow-x: hidden; width: 100%; }
 html, body { max-width: 100vw; overscroll-behavior-x: none; touch-action: pan-y; }
 body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--light); color: var(--dark); min-height: 100vh; padding-bottom: calc(70px + var(--safe-bottom)); }
+@media (min-width: 900px) {
+  .header-inner, .storage-bar-inner, .page { max-width: 720px; margin-left: auto; margin-right: auto; }
+  .bottom-nav { left: 50%; right: auto; width: 100%; max-width: 720px; transform: translateX(-50%); }
+  .modal { border-radius: 16px; max-height: 90vh; }
+  .modal-overlay { align-items: center; }
+}
 
 /* LOGIN */
 .login-screen { position: fixed; inset: 0; background: var(--blue); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 500; padding: 40px 24px; }
@@ -734,6 +740,57 @@ var VEHICLE_GROUPS = [
 function getVehicleGroup(v) {
   if(v && v.groupe && VEHICLE_GROUPS.indexOf(v.groupe)>=0) return v.groupe;
   return DEFAULT_VEHICLE_GROUP;
+}
+
+function vehicleNeedsAdBlue(v) {
+  return getVehicleGroup(v)!=='Voitures de courtoisie';
+}
+
+function isDepartSigned(r) {
+  return !!(r && r.signature_depart && r.signature_vendeur_depart);
+}
+
+function isRetourSigned(r) {
+  return !!(r && r.signature_retour && r.signature_vendeur_retour);
+}
+
+// Parc commun : tout agent peut saisir un départ non signé
+function canEditDepartFields(r) {
+  if(!r) return false;
+  if(APP.isAdmin) return true;
+  return !isDepartSigned(r);
+}
+
+// Retour possible seulement après départ signé, tant que le retour n'est pas signé
+function canEditRetourFields(r) {
+  if(!r) return false;
+  if(APP.isAdmin) return true;
+  if(!isDepartSigned(r)) return false;
+  return !isRetourSigned(r);
+}
+
+function canEditDocChecks(r) {
+  return canEditDepartFields(r);
+}
+
+// Justificatifs / photos : ajout autorisé même après signature ; retour photos seulement si départ signé
+function canAddDepartMedia(r) { return !!r; }
+function canAddRetourMedia(r) {
+  if(!r) return false;
+  return APP.isAdmin || isDepartSigned(r);
+}
+
+function assertCanEditDepart(r) {
+  if(canEditDepartFields(r)) return true;
+  showAlert('Départ signé : modification impossible. Vous pouvez seulement ajouter des pièces justificatives.', '🔒');
+  return false;
+}
+
+function assertCanEditRetour(r) {
+  if(canEditRetourFields(r)) return true;
+  if(!isDepartSigned(r)) showAlert('Le retour sera accessible uniquement après la signature complète du départ.', '🔒');
+  else showAlert('Retour signé : modification impossible. Vous pouvez seulement ajouter des pièces justificatives.', '🔒');
+  return false;
 }
 
 // =============================================
@@ -1605,17 +1662,14 @@ function openResaDetail(id) {
   var statusLabels={active:'En cours',upcoming:'À venir',past:'Terminée'};
   var statusCls={active:'status-active',upcoming:'status-upcoming',past:'status-past'};
 
-  // Verrouillage après signature
-  var departSigned=!!(r.signature_depart && r.signature_vendeur_depart);
-  var retourSigned=!!(r.signature_retour && r.signature_vendeur_retour);
-  // Pour un agent : départ verrouillé si signé, retour verrouillé si signé
-  var departLocked=!APP.isAdmin && departSigned;
-  var retourLocked=!APP.isAdmin && retourSigned;
-  // Tout agent peut renseigner départ et retour (plus de restriction par propriétaire)
-  var canEditDepart=!departLocked;
-  var canEditRetour=!retourLocked;
-  // Boutons de suppression : admin uniquement sauf suppression résa non signée par son créateur
-  var canDeleteResa=APP.isAdmin || (r.vendeur===APP.user && !departSigned);;
+  var departSigned=isDepartSigned(r);
+  var retourSigned=isRetourSigned(r);
+  var canEditDepart=canEditDepartFields(r);
+  var canEditRetour=canEditRetourFields(r);
+  var canDeleteResa=APP.isAdmin || (r.vendeur===APP.user && !departSigned);
+  var needsAdBlue=vehicleNeedsAdBlue(veh);
+  var canAddDepart=canAddDepartMedia(r);
+  var canAddRetour=canAddRetourMedia(r);
 
   document.getElementById('detailTitle').textContent=immat+' · '+esc(r.vendeur);
 
@@ -1676,22 +1730,23 @@ function openResaDetail(id) {
     if(checkKey) {
       var cbId=(isPermis?'permisCheck_':(isAssurance?'assuranceCheck_':'contratCheck_'))+id;
       var cbColor=checkConfirmed?'color:#065F46':'color:var(--gray)';
-      html+='<label id="lbl_'+cbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+cbColor+';cursor:pointer;padding-left:2px;transition:color 0.2s">';
-      html+='<input type="checkbox" id="'+cbId+'" '+(checkConfirmed?'checked':'')+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:pointer">';
+      var cbDisabled=canEditDocChecks(r)?'':'disabled';
+      html+='<label id="lbl_'+cbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+cbColor+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
+      html+='<input type="checkbox" id="'+cbId+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
       html+='Je confirme être en possession de ce document (sans le téléverser)</label>';
     }
     html+='</div>';
   }
 
-  var dD=canEditDepart?'':'disabled'; // disabled attr pour champs DÉPART
-  var dR=canEditRetour?'':'disabled'; // disabled attr pour champs RETOUR
+  var dD=canEditDepart?'':'disabled';
+  var dR=canEditRetour?'':'disabled';
 
   // ===================== BLOC DÉPART =====================
   html+='<div class="divider"></div>';
   html+='<div class="phase-block phase-block-depart"'+(canEditDepart?'':' style="opacity:0.7"')+'>';
   html+='<div class="phase-title phase-title-depart">🚗 DÉPART</div>';
   if(!canEditDepart) {
-    html+='<div style="background:rgba(59,130,246,0.12);border-radius:8px;padding:8px 10px;font-size:12px;color:#1D4ED8;margin-bottom:10px">🔒 Départ signé — modification impossible. Contactez l\'administrateur.</div>';
+    html+='<div style="background:rgba(59,130,246,0.12);border-radius:8px;padding:8px 10px;font-size:12px;color:#1D4ED8;margin-bottom:10px">🔒 Départ signé — lecture seule. Vous pouvez encore ajouter des pièces justificatives / photos.</div>';
   }
 
   // Chauffeur / état des lieux départ
@@ -1711,10 +1766,10 @@ function openResaDetail(id) {
   html+='<div class="form-group"><label class="form-label">Heure de départ</label><input type="time" class="form-input" '+dD+' id="heureDepart_'+id+'" value="'+(r.heure_depart||'')+'" onchange="saveHoraires(\''+id+'\')"></div>';
 
   // Niveaux Carburant & AdBlue — départ
-  html+='<div class="divider"></div><div class="section-title">⛽ Carburant & AdBlue</div>';
-  html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">';
-  html+=gaugeFieldHtml(id, 'carburant_depart', '⛽ Carburant — Départ (%)', r.carburant_depart, '#F59E0B');
-  html+=gaugeFieldHtml(id, 'adblue_depart', '💧 AdBlue — Départ (%)', r.adblue_depart, '#3B82F6');
+  html+='<div class="divider"></div><div class="section-title">⛽ Carburant'+(needsAdBlue?' & AdBlue':'')+'</div>';
+  html+='<div style="display:grid;grid-template-columns:'+(needsAdBlue?'1fr 1fr':'1fr')+';gap:10px;margin-bottom:10px">';
+  html+=gaugeFieldHtml(id, 'carburant_depart', '⛽ Carburant — Départ (%)', r.carburant_depart, '#F59E0B', !canEditDepart);
+  if(needsAdBlue) html+=gaugeFieldHtml(id, 'adblue_depart', '💧 AdBlue — Départ (%)', r.adblue_depart, '#3B82F6', !canEditDepart);
   html+='</div>';
 
   // Photos départ
@@ -1727,8 +1782,10 @@ function openResaDetail(id) {
     if(APP.isAdmin) html+='<button class="photo-del" onclick="deletePhoto(\''+id+'\',\'depart\','+p+')">✕</button>';
     html+='</div>';
   }
-  html+='<label class="photo-add" for="upPhotoD_'+id+'">+</label>';
-  html+='<input type="file" id="upPhotoD_'+id+'" accept="image/*" multiple onchange="uploadPhotos(\''+id+'\',\'depart\',this)">';
+  if(canAddDepart) {
+    html+='<label class="photo-add" for="upPhotoD_'+id+'">+</label>';
+    html+='<input type="file" id="upPhotoD_'+id+'" accept="image/*" multiple onchange="uploadPhotos(\''+id+'\',\'depart\',this)">';
+  }
   html+='</div>';
 
   // Signatures — Départ
@@ -1750,10 +1807,12 @@ function openResaDetail(id) {
   html+='<div class="divider"></div>';
   html+='<div class="phase-block phase-block-retour"'+(canEditRetour?'':' style="opacity:0.7"')+'>';
   html+='<div class="phase-title phase-title-retour">🏁 RETOUR</div>';
-  if(!canEditRetour) {
-    html+='<div style="background:rgba(239,68,68,0.08);border-radius:8px;padding:8px 10px;font-size:12px;color:#B91C1C;margin-bottom:10px">🔒 Retour signé — modification impossible. Contactez l\'administrateur.</div>';
+  if(!departSigned && !APP.isAdmin) {
+    html+='<div style="background:rgba(245,158,11,0.12);border-radius:8px;padding:8px 10px;font-size:12px;color:#92400E;margin-bottom:10px">⏳ Retour verrouillé tant que le départ n\'est pas entièrement signé (client + agent).</div>';
+  } else if(retourSigned && !APP.isAdmin) {
+    html+='<div style="background:rgba(239,68,68,0.08);border-radius:8px;padding:8px 10px;font-size:12px;color:#B91C1C;margin-bottom:10px">🔒 Retour signé — lecture seule. Vous pouvez encore ajouter des pièces justificatives / photos.</div>';
   }
-  if(r.vendeur_retour && r.vendeur_retour!==r.vendeur) {
+  if(r.vendeur_retour) {
     html+='<div class="info-row" style="margin-bottom:8px"><span class="info-label">Agent DAF Trucks (retour)</span><span class="info-value" style="font-weight:700;color:var(--blue)">'+esc(getVendeurDisplay(r.vendeur_retour))+'</span></div>';
   }
   // Chauffeur / état des lieux retour (pré-rempli avec le chauffeur du départ, modifiable)
@@ -1779,10 +1838,10 @@ function openResaDetail(id) {
   html+='<div class="form-group"><label class="form-label">Heure de retour</label><input type="time" class="form-input" '+dR+' id="heureRetour_'+id+'" value="'+(r.heure_retour||'')+'" onchange="saveHoraires(\''+id+'\')"></div>';
 
   // Niveaux Carburant & AdBlue — retour
-  html+='<div class="divider"></div><div class="section-title">⛽ Carburant & AdBlue</div>';
-  html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">';
-  html+=gaugeFieldHtml(id, 'carburant_retour', '⛽ Carburant — Retour (%)', r.carburant_retour, '#F59E0B');
-  html+=gaugeFieldHtml(id, 'adblue_retour', '💧 AdBlue — Retour (%)', r.adblue_retour, '#3B82F6');
+  html+='<div class="divider"></div><div class="section-title">⛽ Carburant'+(needsAdBlue?' & AdBlue':'')+'</div>';
+  html+='<div style="display:grid;grid-template-columns:'+(needsAdBlue?'1fr 1fr':'1fr')+';gap:10px;margin-bottom:10px">';
+  html+=gaugeFieldHtml(id, 'carburant_retour', '⛽ Carburant — Retour (%)', r.carburant_retour, '#F59E0B', !canEditRetour);
+  if(needsAdBlue) html+=gaugeFieldHtml(id, 'adblue_retour', '💧 AdBlue — Retour (%)', r.adblue_retour, '#3B82F6', !canEditRetour);
   html+='</div>';
 
   // Photos retour
@@ -1795,8 +1854,10 @@ function openResaDetail(id) {
     if(APP.isAdmin) html+='<button class="photo-del" onclick="deletePhoto(\''+id+'\',\'retour\','+p+')">✕</button>';
     html+='</div>';
   }
-  html+='<label class="photo-add" for="upPhotoR_'+id+'">+</label>';
-  html+='<input type="file" id="upPhotoR_'+id+'" accept="image/*" multiple onchange="uploadPhotos(\''+id+'\',\'retour\',this)">';
+  if(canAddRetour) {
+    html+='<label class="photo-add" for="upPhotoR_'+id+'">+</label>';
+    html+='<input type="file" id="upPhotoR_'+id+'" accept="image/*" multiple onchange="uploadPhotos(\''+id+'\',\'retour\',this)">';
+  }
   html+='</div>';
 
   // Photos dégâts visibles constatés
@@ -1809,12 +1870,14 @@ function openResaDetail(id) {
     html+='<img class="photo-thumb" src="'+pdg[p].url+'" onclick="viewPhoto(\''+pdg[p].url+'\')" alt="" style="width:80px;height:80px;object-fit:cover;border-radius:6px;display:block">';
     if(APP.isAdmin) html+='<button class="photo-del" onclick="deletePhoto(\''+id+'\',\'degradation\','+p+')">✕</button>';
     html+='</div>';
-    html+='<input type="text" class="input" placeholder="Description (ex: rayure portière gauche)" value="'+(pdg[p].note||'').replace(/"/g,'&quot;')+'" onchange="updateDegradationNote(\''+id+'\','+p+',this.value)" style="width:100%;margin-top:6px;box-sizing:border-box">';
+    html+='<input type="text" class="input" placeholder="Description (ex: rayure portière gauche)" value="'+(pdg[p].note||'').replace(/"/g,'&quot;')+'" '+(canEditRetour?'':'disabled')+' onchange="updateDegradationNote(\''+id+'\','+p+',this.value)" style="width:100%;margin-top:6px;box-sizing:border-box">';
     html+='</div>';
   }
   html+='</div>';
-  html+='<label class="btn btn-full" for="upPhotoDg_'+id+'" style="cursor:pointer;text-align:center;display:block;background:#CCFF00;color:#1a1a1a;font-weight:700">+ Ajouter une photo de dégât constaté</label>';
-  html+='<input type="file" id="upPhotoDg_'+id+'" accept="image/*" multiple onchange="uploadPhotos(\''+id+'\',\'degradation\',this)" style="display:none">';
+  if(canAddRetour) {
+    html+='<label class="btn btn-full" for="upPhotoDg_'+id+'" style="cursor:pointer;text-align:center;display:block;background:#CCFF00;color:#1a1a1a;font-weight:700">+ Ajouter une photo de dégât constaté</label>';
+    html+='<input type="file" id="upPhotoDg_'+id+'" accept="image/*" multiple onchange="uploadPhotos(\''+id+'\',\'degradation\',this)" style="display:none">';
+  }
 
   // Signatures — Retour
   html+='<div class="divider"></div><div class="section-title">✍️ Signatures — Retour</div>';
@@ -1860,9 +1923,8 @@ function openResaDetail(id) {
   html+='<button class="btn btn-success btn-sm" onclick="downloadZipRetour(\''+id+'\')">📦 ZIP Retour</button>';
   html+='</div>';
   html+='<button class="btn btn-success btn-full" style="margin-bottom:8px" onclick="downloadAllDemoZip(\''+id+'\')">📦 Tout télécharger (ZIP)</button>';
-  var isOwner=APP.isAdmin||(r.vendeur===APP.user);
   html+='<div style="display:flex;gap:8px">';
-  if(isOwner && !departLocked) html+='<button class="btn btn-light" style="flex:1" onclick="editResa(\''+id+'\')">✏️ Modifier</button>';
+  if(APP.isAdmin || !departSigned) html+='<button class="btn btn-light" style="flex:1" onclick="editResa(\''+id+'\')">✏️ Modifier</button>';
   if(canDeleteResa) html+='<button class="btn btn-danger" style="flex:1" onclick="deleteResa(\''+id+'\')">🗑️ Supprimer</button>';
   html+='</div>';
 
@@ -1873,13 +1935,8 @@ function openResaDetail(id) {
 function editResa(id) {
   var r=getResa(id);
   if(!r) return;
-  var departSigned=!!(r.signature_depart && r.signature_vendeur_depart);
-  if(!APP.isAdmin && departSigned) {
+  if(!APP.isAdmin && isDepartSigned(r)) {
     showAlert('Cette réservation est verrouillée car le départ a été signé.', '🔒');
-    return;
-  }
-  if(!APP.isAdmin && r.vendeur!==APP.user) {
-    showAlert('Seul l\'agent qui a créé cette réservation peut la modifier.', '🔒');
     return;
   }
   closeModal('modalResaDetail');
@@ -1971,6 +2028,7 @@ function uploadResaDoc(resaId, docKey, input) {
 }
 
 function deleteResaDoc(resaId, docKey, index) {
+  if(!APP.isAdmin) { showAlert('Suppression de documents réservée à l\'administrateur.', '🔒'); return; }
   if(!confirm('Supprimer ce fichier ?')) return;
   var r=getResa(resaId); if(!r) return;
   var files=getDocFiles(r, docKey).slice();
@@ -2014,6 +2072,11 @@ function downloadResaDoc(resaId, docKey, index) {
 function uploadPhotos(resaId, type, input) {
   var files=input.files; if(!files||files.length===0) return;
   var r=getResa(resaId); if(!r) return;
+  if(type==='depart' && !canAddDepartMedia(r)) { showAlert('Ajout de photos départ non autorisé.', '🔒'); return; }
+  if((type==='retour'||type==='degradation') && !canAddRetourMedia(r)) {
+    showAlert('Photos retour disponibles uniquement après signature du départ.', '🔒');
+    return;
+  }
   var key=type==='depart'?'photos_depart':(type==='retour'?'photos_retour':'photos_degradation');
   var existing=(r[key]||[]).slice();
   var fileArr=[];
@@ -2055,12 +2118,12 @@ function uploadPhotos(resaId, type, input) {
 }
 
 // Construit un champ "pourcentage + jauge animée" pour carburant/AdBlue
-function gaugeFieldHtml(resaId, field, label, value, color) {
+function gaugeFieldHtml(resaId, field, label, value, color, disabled) {
   var v=(value!=null)?value:'';
   var pct=(value!=null)?Math.max(0,Math.min(100,value)):0;
   var html='<div>';
   html+='<label class="form-label">'+label+'</label>';
-  html+='<input type="number" min="0" max="100" class="form-input" id="'+field+'_'+resaId+'" value="'+v+'" placeholder="0" '+
+  html+='<input type="number" min="0" max="100" class="form-input" id="'+field+'_'+resaId+'" value="'+v+'" placeholder="0" '+(disabled?'disabled':'')+' '+
     'oninput="updateGaugeBar(\''+resaId+'\',\''+field+'\')" '+
     'onchange="saveJaugeNiveau(\''+resaId+'\',\''+field+'\')">';
   html+='<div class="gauge-track" style="margin-top:6px"><div class="gauge-fill" id="gaugeFill_'+field+'_'+resaId+'" style="width:'+pct+'%;background:'+color+'"></div></div>';
@@ -2082,6 +2145,9 @@ function updateGaugeBar(resaId, field) {
 // Sauvegarde le niveau carburant/AdBlue, et synchronise le niveau actuel du véhicule au retour
 function saveJaugeNiveau(resaId, field) {
   var r=getResa(resaId); if(!r) return;
+  var isDepartField=field.indexOf('_depart')>=0;
+  if(isDepartField && !assertCanEditDepart(r)) return;
+  if(!isDepartField && !assertCanEditRetour(r)) return;
   var input=document.getElementById(field+'_'+resaId);
   var val=input.value;
   val=(val==='')?null:Math.max(0,Math.min(100,parseInt(val)));
@@ -2109,6 +2175,9 @@ function saveJaugeNiveau(resaId, field) {
 }
 
 function saveSignatureLieu(resaId, type) {
+  var r=getResa(resaId); if(!r) return;
+  if(type==='depart' && !assertCanEditDepart(r)) return;
+  if(type==='retour' && !assertCanEditRetour(r)) return;
   var field=type==='depart'?'signature_lieu_depart':'signature_lieu_retour';
   var inputId=type==='depart'?'sigLieuDepart_':'sigLieuRetour_';
   var val=document.getElementById(inputId+resaId).value.trim()||null;
@@ -2124,11 +2193,23 @@ function saveSignatureLieu(resaId, type) {
 }
 
 function saveHoraires(resaId) {
-  var heureDepart=document.getElementById('heureDepart_'+resaId).value||null;
-  var heureRetour=document.getElementById('heureRetour_'+resaId).value||null;
+  var r=getResa(resaId); if(!r) return;
+  var data={};
+  var heureDepartEl=document.getElementById('heureDepart_'+resaId);
+  var heureRetourEl=document.getElementById('heureRetour_'+resaId);
+  if(heureDepartEl && !heureDepartEl.disabled) {
+    if(!assertCanEditDepart(r)) return;
+    data.heure_depart=heureDepartEl.value||null;
+  }
+  if(heureRetourEl && !heureRetourEl.disabled) {
+    if(!assertCanEditRetour(r)) return;
+    data.heure_retour=heureRetourEl.value||null;
+  }
+  if(Object.keys(data).length===0) return;
   showLoader('Enregistrement...');
-  sb.from('reservations').update({heure_depart:heureDepart, heure_retour:heureRetour}).eq('id',resaId).then(function(res){
+  sb.from('reservations').update(data).eq('id',resaId).then(function(res){
     if(res.error) throw res.error;
+    if(data.heure_retour!=null) return autoSetVendeurRetour(resaId);
     return loadReservations();
   }).then(function(){
     hideLoader();
@@ -2136,10 +2217,10 @@ function saveHoraires(resaId) {
   }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
 }
 
-// Enregistre automatiquement le vendeur qui effectue le retour si ce n'est pas le vendeur original
+// Enregistre l'agent qui effectue le retour (celui qui saisit / signe)
 function autoSetVendeurRetour(resaId) {
   var r=getResa(resaId); if(!r) return Promise.resolve();
-  if(!APP.user || APP.user===r.vendeur || r.vendeur_retour===APP.user) return Promise.resolve();
+  if(!APP.user || r.vendeur_retour===APP.user) return Promise.resolve();
   return sb.from('reservations').update({vendeur_retour: APP.user}).eq('id',resaId).then(function(){
     return loadReservations();
   }).catch(function(e){console.error('autoSetVendeurRetour error:',e);});
@@ -2147,17 +2228,27 @@ function autoSetVendeurRetour(resaId) {
 
 function saveKilometrage(resaId) {
   var r=getResa(resaId); if(!r) return;
-  var kmDepart=document.getElementById('kmDepart_'+resaId).value;
-  var kmRetour=document.getElementById('kmRetour_'+resaId).value;
-  kmDepart=kmDepart===''?null:parseInt(kmDepart);
-  kmRetour=kmRetour===''?null:parseInt(kmRetour);
+  var data={};
+  var kmDepartEl=document.getElementById('kmDepart_'+resaId);
+  var kmRetourEl=document.getElementById('kmRetour_'+resaId);
+  var kmDepart=r.km_depart, kmRetour=r.km_retour;
+  if(kmDepartEl && !kmDepartEl.disabled) {
+    if(!assertCanEditDepart(r)) return;
+    kmDepart=kmDepartEl.value===''?null:parseInt(kmDepartEl.value);
+    data.km_depart=kmDepart;
+  }
+  if(kmRetourEl && !kmRetourEl.disabled) {
+    if(!assertCanEditRetour(r)) return;
+    kmRetour=kmRetourEl.value===''?null:parseInt(kmRetourEl.value);
+    data.km_retour=kmRetour;
+  }
+  if(Object.keys(data).length===0) return;
 
   if(kmDepart!=null && kmRetour!=null && kmRetour<kmDepart) {
     showAlert('Le kilométrage retour doit être supérieur au kilométrage de départ.', '⚠️');
     return;
   }
 
-  var data={km_depart:kmDepart, km_retour:kmRetour};
   showLoader('Enregistrement...');
   sb.from('reservations').update(data).eq('id',resaId).then(function(res){
     if(res.error) throw res.error;
@@ -2182,13 +2273,14 @@ var sigPad=null;
 // Vérifie que tous les champs obligatoires du DÉPART sont renseignés
 function checkDepartComplet(r) {
   var manquants=[];
+  var veh=getVehicle(r.vehicle_id);
   if(!r.chauffeur_nom) manquants.push('Nom chauffeur');
   if(!r.chauffeur_prenom) manquants.push('Prénom chauffeur');
   if(!r.chauffeur_telephone) manquants.push('Téléphone chauffeur');
   if(r.km_depart==null||r.km_depart==='') manquants.push('Kilométrage départ');
   if(!r.heure_depart) manquants.push('Heure de départ');
   if(r.carburant_depart==null||r.carburant_depart==='') manquants.push('Carburant départ');
-  if(r.adblue_depart==null||r.adblue_depart==='') manquants.push('AdBlue départ');
+  if(vehicleNeedsAdBlue(veh) && (r.adblue_depart==null||r.adblue_depart==='')) manquants.push('AdBlue départ');
   if(!r.signature_lieu_depart) manquants.push('Lieu de signature départ');
   return manquants;
 }
@@ -2196,6 +2288,7 @@ function checkDepartComplet(r) {
 // Vérifie que tous les champs obligatoires du RETOUR sont renseignés
 function checkRetourComplet(r) {
   var manquants=[];
+  var veh=getVehicle(r.vehicle_id);
   var chNom=(r.chauffeur_retour_nom!=null)?r.chauffeur_retour_nom:r.chauffeur_nom;
   var chPrenom=(r.chauffeur_retour_prenom!=null)?r.chauffeur_retour_prenom:r.chauffeur_prenom;
   var chTel=(r.chauffeur_retour_telephone!=null)?r.chauffeur_retour_telephone:r.chauffeur_telephone;
@@ -2205,7 +2298,7 @@ function checkRetourComplet(r) {
   if(r.km_retour==null||r.km_retour==='') manquants.push('Kilométrage retour');
   if(!r.heure_retour) manquants.push('Heure de retour');
   if(r.carburant_retour==null||r.carburant_retour==='') manquants.push('Carburant retour');
-  if(r.adblue_retour==null||r.adblue_retour==='') manquants.push('AdBlue retour');
+  if(vehicleNeedsAdBlue(veh) && (r.adblue_retour==null||r.adblue_retour==='')) manquants.push('AdBlue retour');
   if(!r.signature_lieu_retour) manquants.push('Lieu de signature retour');
   return manquants;
 }
@@ -2214,6 +2307,21 @@ function openSignaturePad(resaId, type, who) {
   who=who||'client';
   var r=getResa(resaId); if(!r) return;
 
+  if(type==='depart' && !canEditDepartFields(r)) {
+    showAlert('Départ déjà signé : re-signature réservée à l\'administrateur.', '🔒');
+    return;
+  }
+  if(type==='retour') {
+    if(!APP.isAdmin && !isDepartSigned(r)) {
+      showAlert('Le retour ne peut être signé qu\'après la signature complète du départ.', '🔒');
+      return;
+    }
+    if(!canEditRetourFields(r)) {
+      showAlert('Retour déjà signé : re-signature réservée à l\'administrateur.', '🔒');
+      return;
+    }
+  }
+
   // Vérification des champs obligatoires avant d'autoriser la signature
   var manquants=type==='depart'?checkDepartComplet(r):checkRetourComplet(r);
   if(manquants.length>0) {
@@ -2221,7 +2329,7 @@ function openSignaturePad(resaId, type, who) {
     return;
   }
 
-  // Pour le départ : Contrat, Permis et Assurance doivent être confirmés
+  // Pour le départ : Contrat, Permis et Assurance doivent être téléversés OU cochés
   if(type==='depart') {
     var docsManquants=[];
     var hasContrat=!!r.contrat_verifie || getDocFiles(r,'doc_'+slugify('Contrat de Prêt')).length>0;
@@ -2231,7 +2339,7 @@ function openSignaturePad(resaId, type, who) {
     if(!hasPermis) docsManquants.push('Permis de conduire');
     if(!hasAssurance) docsManquants.push('Mémo assurance');
     if(docsManquants.length>0) {
-      showAlert('Documents requis avant de signer : '+docsManquants.join(', ')+'. Veuillez téléverser ou cocher la confirmation pour chacun.', '📋');
+      showAlert('Documents requis avant de signer : '+docsManquants.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.', '📋');
       return;
     }
   }
@@ -2300,10 +2408,16 @@ function saveSignature() {
       update[heureField]=hh+':'+mm;
     }
 
+    // L'agent qui signe le départ / retour apparaît sur le rapport
+    if(who==='vendeur' && APP.user) {
+      if(type==='depart') update.vendeur=APP.user;
+      if(type==='retour') update.vendeur_retour=APP.user;
+    }
+
     return sb.from('reservations').update(update).eq('id',resaId);
   }).then(function(res2){
     if(res2.error) throw res2.error;
-    if(type==='retour') autoSetVendeurRetour(resaId);
+    if(type==='retour' && who!=='vendeur') return autoSetVendeurRetour(resaId);
     return loadReservations();
   }).then(function(){
     hideLoader();
@@ -2319,6 +2433,8 @@ function updateCheckLabel(checkbox) {
 }
 
 function saveDriverInfo(resaId) {
+  var r=getResa(resaId); if(!r) return;
+  if(!assertCanEditDepart(r)) return;
   var data={
     chauffeur_nom: document.getElementById('drvNom_'+resaId).value.trim(),
     chauffeur_prenom: document.getElementById('drvPrenom_'+resaId).value.trim(),
@@ -2336,6 +2452,8 @@ function saveDriverInfo(resaId) {
 }
 
 function saveDriverInfoRetour(resaId) {
+  var r=getResa(resaId); if(!r) return;
+  if(!assertCanEditRetour(r)) return;
   var data={
     chauffeur_retour_nom: document.getElementById('drvNomRetour_'+resaId).value.trim(),
     chauffeur_retour_prenom: document.getElementById('drvPrenomRetour_'+resaId).value.trim(),
@@ -2351,6 +2469,7 @@ function saveDriverInfoRetour(resaId) {
 }
 
 function deletePhoto(resaId, type, index) {
+  if(!APP.isAdmin) { showAlert('Suppression de photos réservée à l\'administrateur.', '🔒'); return; }
   if(!confirm('Supprimer cette photo ?')) return;
   var r=getResa(resaId); if(!r) return;
   var key=type==='depart'?'photos_depart':(type==='retour'?'photos_retour':'photos_degradation');
@@ -2380,6 +2499,7 @@ function deletePhoto(resaId, type, index) {
 
 function updateDegradationNote(resaId, index, note) {
   var r=getResa(resaId); if(!r) return;
+  if(!assertCanEditRetour(r)) return;
   var photos=(r.photos_degradation||[]).slice();
   if(!photos[index]) return;
   photos[index]={url:photos[index].url,note:note};
@@ -3899,10 +4019,14 @@ function openRepriseDetail(id) {
   var rp=null;
   for(var i=0;i<APP.reprises.length;i++) if(APP.reprises[i].id===id) rp=APP.reprises[i];
   if(!rp) return;
+  if(!APP.isAdmin && rp.agent!==APP.user) {
+    showAlert('Cette reprise appartient à un autre agent. Accès réservé au propriétaire et à l\'administrateur.', '🔒');
+    return;
+  }
   document.getElementById('repriseDetailTitle').textContent=esc(rp.immat)+' — Reprise';
   var signed=!!(rp.signature_client && rp.signature_agent);  // les deux signées → PDF dispo
   var anySigned=!!(rp.signature_client || rp.signature_agent); // au moins une signée → verrouillage
-  var canEdit=APP.isAdmin || !anySigned; // admin toujours, sinon seulement avant première signature
+  var canEdit=APP.isAdmin || (rp.agent===APP.user && !anySigned);
   var html='';
   html+='<div class="section-title">Informations</div>';
   html+='<div class="info-row"><span class="info-label">Client</span><span class="info-value">'+esc(rp.client)+'</span></div>';
@@ -4709,11 +4833,12 @@ function renderVehicleList() {
     // Indicateurs synchronisés avec le dernier retour de prêt
     var kmDisplay=(v.kilometrage_actuel!=null)?v.kilometrage_actuel.toLocaleString('fr-FR')+' km':'-';
     var carbDisplay=(v.carburant_actuel!=null)?v.carburant_actuel+'%':'-';
+    var showAdBlue=vehicleNeedsAdBlue(v);
     var adblueDisplay=(v.adblue_actuel!=null)?v.adblue_actuel+'%':'-';
-    var indicatorsHtml='<div class="vehicle-indicators">'+
+    var indicatorsHtml='<div class="vehicle-indicators" style="grid-template-columns:'+(showAdBlue?'1fr 1fr 1fr':'1fr 1fr')+'">'+
       '<div class="vehicle-indicator"><div class="vehicle-indicator-icon">🔢</div><div class="vehicle-indicator-value">'+kmDisplay+'</div><div class="vehicle-indicator-label">Kilométrage</div></div>'+
       '<div class="vehicle-indicator"><div class="vehicle-indicator-icon">⛽</div><div class="vehicle-indicator-value">'+carbDisplay+'</div><div class="vehicle-indicator-label">Carburant</div></div>'+
-      '<div class="vehicle-indicator"><div class="vehicle-indicator-icon">💧</div><div class="vehicle-indicator-value">'+adblueDisplay+'</div><div class="vehicle-indicator-label">AdBlue</div></div>'+
+      (showAdBlue?'<div class="vehicle-indicator"><div class="vehicle-indicator-icon">💧</div><div class="vehicle-indicator-value">'+adblueDisplay+'</div><div class="vehicle-indicator-label">AdBlue</div></div>':'')+
       '</div>';
 
     if(v.date_controle_technique) infoHtml+='<div class="info-row"><span class="info-label">Contrôle technique</span><span class="info-value">'+formatDate(v.date_controle_technique)+'</span></div>';
