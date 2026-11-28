@@ -361,7 +361,7 @@ input[type="file"] { display: none; }
 <div class="page" id="page-documents">
   <div class="page-header-sticky">
     <div class="page-title">Documents</div>
-    <button class="btn btn-primary btn-sm" id="archiveBtn" style="display:none" onclick="openArchiveModal()">📦 Nettoyage</button>
+    <button class="btn btn-primary btn-sm" id="archiveBtn" style="display:none" onclick="requestOpenArchive()">📦 Nettoyage</button>
   </div>
   <div class="form-group">
     <input type="text" class="form-input" id="docSearch" placeholder="🔍 Rechercher..." oninput="renderDocsList()">
@@ -722,12 +722,16 @@ input[type="file"] { display: none; }
 
 <div class="toast" id="toastEl"></div>
 
-<!-- Modal d'alerte centré avec bouton OK -->
+<!-- Modal d'alerte / confirmation centré -->
 <div id="alertOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:1000;align-items:center;justify-content:center;padding:20px;box-sizing:border-box">
   <div style="background:white;border-radius:16px;padding:24px 20px 18px;max-width:340px;width:100%;box-sizing:border-box;box-shadow:0 8px 32px rgba(0,0,0,0.25)">
     <div id="alertIcon" style="font-size:28px;text-align:center;margin-bottom:10px">⚠️</div>
-    <div id="alertMsg" style="font-size:14px;font-weight:600;color:#111827;text-align:center;line-height:1.5;margin-bottom:18px;word-break:break-word;white-space:normal"></div>
-    <button onclick="closeAlert()" style="width:100%;padding:12px;background:#003087;color:white;border:none;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer">OK</button>
+    <div id="alertMsg" style="font-size:14px;font-weight:600;color:#111827;text-align:center;line-height:1.5;margin-bottom:18px;word-break:break-word;white-space:pre-line"></div>
+    <div id="alertActions" style="display:grid;gap:8px">
+      <button id="alertOkBtn" onclick="closeAlert()" style="width:100%;padding:12px;background:#003087;color:white;border:none;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer">OK</button>
+      <button id="alertCancelBtn" onclick="cancelConfirm()" style="display:none;width:100%;padding:12px;background:#F3F4F6;color:#374151;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer">Annuler</button>
+      <button id="alertConfirmBtn" onclick="acceptConfirm()" style="display:none;width:100%;padding:12px;background:#DC2626;color:white;border:none;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer">Confirmer</button>
+    </div>
   </div>
 </div>
 
@@ -1013,14 +1017,53 @@ function getVendeurDisplay(vendeurName) {
 }
 function getResaStatus(r) { var t=toDateStr(new Date()); if(r.date_end<t) return 'past'; if(r.date_start<=t) return 'active'; return 'upcoming'; }
 
+var _confirmCallback=null;
+var _confirmCancelCallback=null;
+
 function showAlert(msg, icon) {
+  _confirmCallback=null;
+  _confirmCancelCallback=null;
   document.getElementById('alertMsg').textContent=msg;
   document.getElementById('alertIcon').textContent=icon||'⚠️';
-  var overlay=document.getElementById('alertOverlay');
-  overlay.style.display='flex';
+  document.getElementById('alertOkBtn').style.display='block';
+  document.getElementById('alertCancelBtn').style.display='none';
+  document.getElementById('alertConfirmBtn').style.display='none';
+  document.getElementById('alertOverlay').style.display='flex';
 }
+
+function showConfirm(msg, options) {
+  options=options||{};
+  _confirmCallback=typeof options.onConfirm==='function'?options.onConfirm:null;
+  _confirmCancelCallback=typeof options.onCancel==='function'?options.onCancel:null;
+  document.getElementById('alertMsg').textContent=msg;
+  document.getElementById('alertIcon').textContent=options.icon||'⚠️';
+  document.getElementById('alertOkBtn').style.display='none';
+  var cancelBtn=document.getElementById('alertCancelBtn');
+  var confirmBtn=document.getElementById('alertConfirmBtn');
+  cancelBtn.style.display='block';
+  confirmBtn.style.display='block';
+  cancelBtn.textContent=options.cancelLabel||'Annuler';
+  confirmBtn.textContent=options.confirmLabel||'Confirmer';
+  confirmBtn.style.background=options.danger===false?'#003087':'#DC2626';
+  document.getElementById('alertOverlay').style.display='flex';
+}
+
 function closeAlert() {
+  _confirmCallback=null;
+  _confirmCancelCallback=null;
   document.getElementById('alertOverlay').style.display='none';
+}
+
+function cancelConfirm() {
+  var cb=_confirmCancelCallback;
+  closeAlert();
+  if(cb) cb();
+}
+
+function acceptConfirm() {
+  var cb=_confirmCallback;
+  closeAlert();
+  if(cb) cb();
 }
 
 function showToast(msg) {
@@ -4109,6 +4152,25 @@ function updateArchiveCompletedCount() {
     : (n+' prêt'+(n>1?'s':'')+' terminé'+(n>1?'s':'')+' · en cours / futurs intacts');
 }
 
+function requestOpenArchive() {
+  var n=getCompletedReservations().length;
+  showConfirm(
+    '⚠️ AVERTISSEMENT — Nettoyage\n\n'+
+    'Cette zone permet de sauvegarder puis supprimer les prêts TERMINÉS uniquement.\n\n'+
+    '• Prêts terminés concernés : '+n+'\n'+
+    '• Prêts en cours : non touchés\n'+
+    '• Départs futurs : non touchés\n\n'+
+    'Voulez-vous continuer ?',
+    {
+      icon:'⚠️',
+      confirmLabel:'Continuer',
+      cancelLabel:'Annuler',
+      danger:false,
+      onConfirm:function(){ openArchiveModal(); }
+    }
+  );
+}
+
 function openArchiveModal() {
   updateArchiveCompletedCount();
   openModal('modalArchive');
@@ -4124,8 +4186,21 @@ function resaZipFolderName(r, index) {
 function downloadCompletedResasZips() {
   var list=getCompletedReservations();
   if(list.length===0) { showAlert('Aucun prêt terminé à télécharger.\nLes prêts en cours et futurs sont exclus.'); return; }
-  if(!confirm('Télécharger un ZIP regroupant '+list.length+' prêt(s) TERMINÉ(S) ?\n\nLes prêts en cours et les départs futurs ne sont pas inclus.')) return;
+  showConfirm(
+    '📦 Confirmation — Téléchargement\n\n'+
+    'Télécharger un ZIP regroupant '+list.length+' prêt(s) TERMINÉ(S) ?\n\n'+
+    'Les prêts en cours et les départs futurs ne sont pas inclus.',
+    {
+      icon:'📦',
+      confirmLabel:'Télécharger',
+      cancelLabel:'Annuler',
+      danger:false,
+      onConfirm:function(){ runDownloadCompletedResasZips(list); }
+    }
+  );
+}
 
+function runDownloadCompletedResasZips(list) {
   showLoader('Préparation ZIP 0/'+list.length+'...');
   var master=new JSZip();
   var chain=Promise.resolve();
@@ -4157,9 +4232,34 @@ function downloadCompletedResasZips() {
 function deleteCompletedResas() {
   var list=getCompletedReservations();
   if(list.length===0) { showAlert('Aucun prêt terminé à supprimer.\nLes prêts en cours et futurs sont exclus.'); return; }
-  if(!confirm('⚠️ Supprimer définitivement '+list.length+' prêt(s) TERMINÉ(S) ?\n\n• Prêts en cours : conservés\n• Départs futurs : conservés\n\nAvez-vous bien téléchargé les ZIP (étape 1) ?\nCette action est irréversible.')) return;
-  if(!confirm('Confirmation finale : supprimer '+list.length+' prêt(s) terminé(s) maintenant ?')) return;
+  showConfirm(
+    '⚠️ AVERTISSEMENT — Suppression\n\n'+
+    'Vous allez supprimer définitivement '+list.length+' prêt(s) TERMINÉ(S).\n\n'+
+    '• Prêts en cours : conservés\n'+
+    '• Départs futurs : conservés\n\n'+
+    'Avez-vous bien téléchargé les ZIP (étape 1) ?\nCette action est irréversible.',
+    {
+      icon:'⚠️',
+      confirmLabel:'Oui, continuer',
+      cancelLabel:'Annuler',
+      danger:true,
+      onConfirm:function(){
+        showConfirm(
+          'Confirmation finale\n\nSupprimer maintenant '+list.length+' prêt(s) terminé(s) ?',
+          {
+            icon:'🗑️',
+            confirmLabel:'Supprimer définitivement',
+            cancelLabel:'Annuler',
+            danger:true,
+            onConfirm:function(){ runDeleteCompletedResas(list); }
+          }
+        );
+      }
+    }
+  );
+}
 
+function runDeleteCompletedResas(list) {
   showLoader('Suppression...');
   var ids=list.map(function(r){return r.id;});
   Promise.all(ids.map(function(id){return deleteReservationFiles(id);})).then(function(){
