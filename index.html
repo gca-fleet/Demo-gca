@@ -220,21 +220,6 @@ input, select, textarea { font-size: 16px !important; }
 
 /* CONFLICT WARNING */
 .conflict-warn { border: 1px solid #F59E0B; border-radius: var(--radius-sm); padding: 8px 12px; margin-bottom: 12px; font-size: 12px; font-weight: 600; display: none; line-height: 1.5; }
-.alerts-panel { background:white; border:1px solid var(--gray-light); border-radius:var(--radius); box-shadow:var(--shadow); margin-bottom:12px; overflow:hidden; }
-.alerts-panel-header { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:12px 14px; border:none; background:white; cursor:pointer; font:inherit; text-align:left; color:var(--dark); }
-.alerts-panel-header:active { background:var(--light); }
-.alerts-panel-title { font-size:14px; font-weight:700; }
-.alerts-panel-meta { font-size:11px; color:var(--gray); margin-top:2px; }
-.alerts-panel-body { display:none; padding:0 12px 12px; border-top:1px solid var(--gray-light); }
-.alerts-panel.open .alerts-panel-body { display:block; }
-.alert-item { padding:10px 0; border-bottom:1px solid var(--gray-light); font-size:12px; line-height:1.45; }
-.alert-item:last-child { border-bottom:none; }
-.alert-item-title { font-weight:700; color:var(--dark); }
-.alert-item-sub { color:var(--gray); margin-top:2px; }
-.alert-item.danger .alert-item-title { color:#991B1B; }
-.alert-item.warn .alert-item-title { color:#92400E; }
-.alert-badge { display:inline-block; min-width:20px; padding:2px 7px; border-radius:999px; background:#FEE2E2; color:#991B1B; font-size:11px; font-weight:800; text-align:center; }
-
 /* FILE UPLOAD */
 .file-upload-area { border: 2px dashed var(--gray-light); border-radius: var(--radius-sm); padding: 14px; text-align: center; cursor: pointer; background: var(--light); transition: all 0.2s; }
 .file-upload-area.has-file { border-color: var(--success); background: #F0FDF4; }
@@ -336,7 +321,6 @@ input[type="file"] { display: none; }
     <div class="page-title">Planning</div>
     <button class="btn btn-orange btn-sm" onclick="openNewResa()">+ Réserver</button>
   </div>
-  <div id="alertsPanelWrap"></div>
   <div style="display:grid;gap:8px;margin-bottom:12px">
     <div class="form-group" style="margin-bottom:0">
       <select class="form-input" id="planningGroupFilter" onchange="setPlanningFilters()">
@@ -808,8 +792,7 @@ var APP = {
   collapsedVehicleGroups: {},
   planningGroupFilter: 'all',
   planningUserFilter: 'all',
-  conflictWarnings: [],
-  alertsPanelOpen: true
+  conflictWarnings: []
 };
 
 function normalizeSiteName(name) {
@@ -1694,101 +1677,9 @@ function showPage(id, btn) {
 
 function render() {
   renderPlanning();
-  renderAlertsPanel();
   renderDocsList();
   renderVehicleList();
   updatePublicUrlLabel();
-}
-
-function daysUntil(dateStr) {
-  if(!dateStr) return null;
-  var today=new Date(); today.setHours(12,0,0,0);
-  var d=new Date(dateStr+'T12:00:00');
-  return Math.round((d-today)/(24*60*60*1000));
-}
-
-function collectBusinessAlerts() {
-  var alerts=[];
-  var today=toDateStr(new Date());
-  var horizon=30;
-
-  for(var i=0;i<APP.vehicles.length;i++) {
-    var v=APP.vehicles[i];
-    var checks=[
-      {label:'Contrôle technique', date:v.date_controle_technique},
-      {label:'Chronotachygraphe', date:v.date_chronotachygraphe},
-      {label:'Révision', date:v.date_revision}
-    ];
-    for(var c=0;c<checks.length;c++) {
-      if(!checks[c].date) continue;
-      var du=daysUntil(checks[c].date);
-      if(du==null || du>horizon) continue;
-      alerts.push({
-        level: du<0?'danger':(du<=7?'danger':'warn'),
-        title: (du<0?'Échéance dépassée — ':'Échéance proche — ')+checks[c].label,
-        sub: (v.immat||'?')+(v.modele?' · '+v.modele:'')+' · '+formatDate(checks[c].date)+(du<0?(' · J'+du):(' · dans '+du+' j'))
-      });
-    }
-  }
-
-  for(var r=0;r<APP.reservations.length;r++) {
-    var resa=APP.reservations[r];
-    var veh=getVehicle(resa.vehicle_id);
-    var immat=veh?veh.immat:'?';
-    var status=getResaStatus(resa);
-    var retourSigned=isRetourSigned(resa);
-    if(status==='active' || (resa.date_end>=today && resa.date_start<=today)) {
-      var untilEnd=daysUntil(resa.date_end);
-      if(untilEnd===0) {
-        alerts.push({level:'warn', title:'Prêt se termine aujourd\'hui', sub:immat+' · '+(getVendeurDisplay(resa.vendeur)||resa.vendeur||'—')+(resa.entreprise?' · '+resa.entreprise:'')});
-      } else if(untilEnd===1) {
-        alerts.push({level:'warn', title:'Prêt se termine demain', sub:immat+' · '+(getVendeurDisplay(resa.vendeur)||resa.vendeur||'—')+(resa.entreprise?' · '+resa.entreprise:'')});
-      }
-    }
-    if(resa.date_end<today && !retourSigned) {
-      alerts.push({
-        level:'danger',
-        title:'Retour non signé (prêt terminé)',
-        sub:immat+' · fin '+formatDate(resa.date_end)+' · '+(getVendeurDisplay(resa.vendeur)||resa.vendeur||'—')
-      });
-    }
-  }
-
-  alerts.sort(function(a,b){
-    if(a.level===b.level) return 0;
-    return a.level==='danger'?-1:1;
-  });
-  return alerts;
-}
-
-function toggleAlertsPanel() {
-  APP.alertsPanelOpen=!APP.alertsPanelOpen;
-  renderAlertsPanel();
-}
-
-function renderAlertsPanel() {
-  var wrap=document.getElementById('alertsPanelWrap');
-  if(!wrap) return;
-  var alerts=collectBusinessAlerts();
-  if(alerts.length===0) {
-    wrap.innerHTML='';
-    return;
-  }
-  var open=APP.alertsPanelOpen!==false;
-  var html='<div class="alerts-panel'+(open?' open':'')+'">';
-  html+='<button type="button" class="alerts-panel-header" onclick="toggleAlertsPanel()">';
-  html+='<div><div class="alerts-panel-title">🔔 Alertes</div>';
-  html+='<div class="alerts-panel-meta">'+alerts.length+' point'+(alerts.length>1?'s':'')+' à surveiller</div></div>';
-  html+='<span class="alert-badge">'+alerts.length+'</span></button>';
-  html+='<div class="alerts-panel-body">';
-  for(var i=0;i<alerts.length;i++) {
-    html+='<div class="alert-item '+alerts[i].level+'">';
-    html+='<div class="alert-item-title">'+esc(alerts[i].title)+'</div>';
-    html+='<div class="alert-item-sub">'+esc(alerts[i].sub)+'</div>';
-    html+='</div>';
-  }
-  html+='</div></div>';
-  wrap.innerHTML=html;
 }
 
 function updatePublicUrlLabel() {
