@@ -6023,22 +6023,72 @@ function downloadVehicleDoc(vehicleId, vkey, index) {
 // =============================================
 // STORAGE BAR
 // =============================================
+var _storageBarBusy=false;
+var _storageBarLastToastPct=-1;
+
+function formatStorageMB(mb) {
+  if(mb<10) return (Math.round(mb*10)/10).toString().replace('.',',');
+  return String(Math.round(mb));
+}
+
+function isStorageFolder(item) {
+  // Dossiers Supabase : id null et pas de metadata.size
+  return !item || item.id===null || !(item.metadata && item.metadata.size!=null);
+}
+
+function listStorageFolderBytes(prefix) {
+  return sb.storage.from('daf-documents').list(prefix||'', {limit:1000, offset:0, sortBy:{column:'name', order:'asc'}}).then(function(res){
+    if(res.error) throw res.error;
+    var items=res.data||[];
+    var total=0;
+    var folderPromises=[];
+    for(var i=0;i<items.length;i++) {
+      var item=items[i];
+      if(isStorageFolder(item)) {
+        var nextPrefix=prefix? (prefix+'/'+item.name) : item.name;
+        folderPromises.push(listStorageFolderBytes(nextPrefix));
+      } else {
+        total += Number(item.metadata && item.metadata.size) || 0;
+      }
+    }
+    if(folderPromises.length===0) return total;
+    return Promise.all(folderPromises).then(function(parts){
+      for(var p=0;p<parts.length;p++) total += parts[p]||0;
+      return total;
+    });
+  });
+}
+
 function updateStorageBar() {
-  sb.storage.from('daf-documents').list('', {limit:1000}).then(function(res){
-    if(res.error) return;
-    document.getElementById('storageBarWrap').style.display='block';
-    requestAnimationFrame(function(){ requestAnimationFrame(updateHeaderOffset); });
-    // Estimation grossière basée sur le nombre de fichiers
-    var count=(res.data||[]).length;
-    var estimatedMB=count*0.5; // 500Ko par fichier en moyenne
-    var maxMB=1000; // 1Go
-    var pct=Math.min((estimatedMB/maxMB)*100, 100);
+  if(_storageBarBusy) return;
+  _storageBarBusy=true;
+  var wrap=document.getElementById('storageBarWrap');
+  var textEl=document.getElementById('storageBarText');
+  if(wrap) wrap.style.display='block';
+  if(textEl) textEl.textContent='Calcul...';
+  requestAnimationFrame(function(){ requestAnimationFrame(updateHeaderOffset); });
+
+  listStorageFolderBytes('').then(function(totalBytes){
+    var usedMB=totalBytes/(1024*1024);
+    var maxMB=1000; // 1 Go
+    var pct=Math.min((usedMB/maxMB)*100, 100);
     var fill=document.getElementById('storageBarFill');
-    fill.style.width=pct+'%';
-    fill.className='storage-bar-fill'+(pct>80?' danger':pct>60?' warning':'');
-    document.getElementById('storageBarText').textContent=Math.round(estimatedMB)+'Mo / 1Go';
-    if(pct>80) showToast('⚠️ Stockage à '+Math.round(pct)+'% — pensez à archiver !');
-  }).catch(function(){});
+    if(fill) {
+      fill.style.width=pct+'%';
+      fill.className='storage-bar-fill'+(pct>80?' danger':pct>60?' warning':'');
+    }
+    if(textEl) textEl.textContent=formatStorageMB(usedMB)+' Mo / 1 Go';
+    requestAnimationFrame(function(){ requestAnimationFrame(updateHeaderOffset); });
+    if(pct>80 && Math.floor(pct)!==_storageBarLastToastPct) {
+      _storageBarLastToastPct=Math.floor(pct);
+      showToast('⚠️ Stockage à '+Math.round(pct)+'% — pensez à archiver !');
+    }
+  }).catch(function(e){
+    console.error('updateStorageBar error:', e);
+    if(textEl) textEl.textContent='Stockage indisponible';
+  }).then(function(){
+    _storageBarBusy=false;
+  });
 }
 
 // =============================================
