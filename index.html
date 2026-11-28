@@ -263,13 +263,16 @@ input[type="file"] { display: none; }
 <div class="login-screen" id="loginScreen">
   <div class="login-logo">
     <img id="loginLogo" src="" alt="GCA Trucks">
-    <div class="login-title">GCA Marseille – DAF Trucks</div>
-    <div class="login-sub">Gestion des véhicules de démonstration</div>
+    <div class="login-title">GCA Trucks – DAF</div>
+    <div class="login-sub">Gestion multi-sites · véhicules de démonstration</div>
     <div class="version-badge">Démo Fleet v2.0 · 07/11/2026</div>
   </div>
   <div class="login-form">
-    <select class="login-input" id="loginName" style="-webkit-appearance:none;appearance:none">
+    <select class="login-input" id="loginSite" style="-webkit-appearance:none;appearance:none;margin-bottom:10px" onchange="onLoginSiteChange()">
       <option value="">Chargement...</option>
+    </select>
+    <select class="login-input" id="loginName" style="-webkit-appearance:none;appearance:none">
+      <option value="">— Choisissez d'abord la concession —</option>
     </select>
     <input class="login-input login-pin" type="password" inputmode="numeric" id="loginPin" placeholder="Code PIN" maxlength="6" style="margin-top:10px">
     <div class="login-error" id="loginError">Code PIN incorrect</div>
@@ -283,7 +286,7 @@ input[type="file"] { display: none; }
     <div class="header-logo">
       <img id="headerLogo" src="" alt="GCA">
       <div>
-        <div class="header-text">GCA Marseille – DAF Trucks</div>
+        <div class="header-text" id="headerSiteText">GCA Trucks MARSEILLE</div>
         <div class="header-sub">Démo Fleet v2.0 · 07/11/2026</div>
       </div>
     </div>
@@ -375,19 +378,31 @@ input[type="file"] { display: none; }
 
 <div class="page" id="page-vendors">
   <div class="page-header-sticky">
-    <div class="page-title">Agents DAF Trucks</div>
-    <button class="btn btn-orange btn-sm" onclick="openAddVendor()">+ Ajouter</button>
+    <div class="page-title">Administration</div>
+    <button class="btn btn-orange btn-sm" onclick="openAddVendor()">+ Agent</button>
   </div>
+
   <div class="card" style="margin-bottom:12px">
     <div class="card-body">
-      <div class="section-title" style="margin-top:0">⚙️ Code PIN administrateur</div>
-      <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Ce PIN permet de se connecter en tant qu'Administrateur et d'accéder à l'archivage et à cette page.</p>
-      <div style="display:flex;gap:8px">
-        <input type="password" inputmode="numeric" maxlength="6" class="form-input" id="adminPinInput" placeholder="Code PIN admin">
-        <button class="btn btn-primary" onclick="saveAdminPin()">Enregistrer</button>
+      <div class="section-title" style="margin-top:0">🏢 Concessions / sites</div>
+      <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Les agents et véhicules sont rattachés à une concession. Choix obligatoire à la connexion.</p>
+      <div id="sitesAdminList"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input type="text" class="form-input" id="newSiteName" placeholder="Nouvelle concession (ex: GCA Trucks LYON)">
+        <button class="btn btn-primary" onclick="addSite()">Ajouter</button>
       </div>
     </div>
   </div>
+
+  <div class="card" style="margin-bottom:12px">
+    <div class="card-body">
+      <div class="section-title" style="margin-top:0">⚙️ Comptes administrateurs</div>
+      <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Les administrateurs voient toutes les fonctions admin sur la concession choisie à la connexion.</p>
+      <div id="adminsAdminList"></div>
+    </div>
+  </div>
+
+  <div class="section-title">Agents DAF Trucks — <span id="vendorSiteLabel"></span></div>
   <div id="vendorList"></div>
 </div>
 
@@ -407,7 +422,7 @@ input[type="file"] { display: none; }
   </button>
   <button class="nav-btn" onclick="showPage('vendors',this)" id="nav-vendors" style="display:none">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-    Agents DAF<div class="nav-dot"></div>
+    Admin<div class="nav-dot"></div>
   </button>
   <button class="nav-btn" onclick="showPage('reprises',this)" id="nav-reprises">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
@@ -572,6 +587,7 @@ input[type="file"] { display: none; }
     <div class="modal-body">
       <div class="form-group"><label class="form-label">Prénom</label><input type="text" class="form-input" id="vendorPrenom" placeholder="Prénom"></div>
       <div class="form-group"><label class="form-label">Nom</label><input type="text" class="form-input" id="vendorNom" placeholder="Nom"></div>
+      <div class="form-group"><label class="form-label">Concession</label><select class="form-input" id="vendorSite"></select></div>
       <div class="form-group"><label class="form-label">Code PIN</label><input type="password" inputmode="numeric" maxlength="6" class="form-input" id="vendorPin" placeholder="Code PIN (4 à 6 chiffres)"></div>
       <input type="hidden" id="editVendorId">
       <button class="btn btn-primary btn-full" onclick="saveVendor()">Enregistrer</button>
@@ -711,6 +727,12 @@ var LOGO_B64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAACCQAAARvCAYAAADKE6
 // =============================================
 // STATE
 // =============================================
+var DEFAULT_SITE = 'GCA Trucks MARSEILLE';
+var DEFAULT_ADMINS = [
+  {id:'admin-default', prenom:'Administrateur', nom:'GCA', pin:'123456', role:'admin'},
+  {id:'admin-mohamed', prenom:'Mohamed', nom:'FETTAH', pin:'474747', role:'directeur'}
+];
+
 var APP = {
   user: null,
   isAdmin: false,
@@ -718,6 +740,9 @@ var APP = {
   reservations: [],
   vendors: [],
   adminPin: '123456',
+  admins: [],
+  sites: [DEFAULT_SITE],
+  site: DEFAULT_SITE,
   currentMonth: new Date(),
   selectedVehicleId: null,
   resaFilter: 'current',
@@ -726,6 +751,69 @@ var APP = {
   planningGroupFilter: 'all',
   planningUserFilter: 'all'
 };
+
+function normalizeSiteName(name) {
+  return String(name||'').trim().replace(/\s+/g,' ');
+}
+function getSites() {
+  var list=(APP.sites||[]).map(normalizeSiteName).filter(Boolean);
+  return list.length ? list : [DEFAULT_SITE];
+}
+function getAdmins() {
+  return (Array.isArray(APP.admins) && APP.admins.length) ? APP.admins : DEFAULT_ADMINS.slice();
+}
+function isAdminAccount(person) {
+  return !!(person && (person.isAdmin || person.role==='admin' || person.role==='directeur'));
+}
+function siteOf(row) {
+  return normalizeSiteName(row && row.site) || DEFAULT_SITE;
+}
+function inCurrentSite(row) {
+  return siteOf(row) === normalizeSiteName(APP.site || DEFAULT_SITE);
+}
+function vendorsForSite(site) {
+  var s=normalizeSiteName(site||APP.site||DEFAULT_SITE);
+  return (APP.vendors||[]).filter(function(v){ return siteOf(v)===s; });
+}
+function adminDisplayName(a) {
+  return ((a.prenom||'')+' '+(a.nom||'')).trim() || 'Administrateur';
+}
+function findAdminByName(name) {
+  var n=normalizeSiteName(name).toUpperCase();
+  var list=getAdmins();
+  for(var i=0;i<list.length;i++) {
+    if(normalizeSiteName(adminDisplayName(list[i])).toUpperCase()===n) return list[i];
+  }
+  return null;
+}
+function isValidAdminPin(pin) {
+  if(!pin) return false;
+  if(pin===APP.adminPin) return true;
+  var list=getAdmins();
+  for(var i=0;i<list.length;i++) {
+    if(list[i].pin && list[i].pin===pin) return true;
+  }
+  return false;
+}
+function updateHeaderSite() {
+  var el=document.getElementById('headerSiteText');
+  if(el) el.textContent=APP.site||DEFAULT_SITE;
+}
+function fillSiteSelect(sel, selected) {
+  if(!sel) return;
+  var sites=getSites();
+  var cur=normalizeSiteName(selected||APP.site||DEFAULT_SITE);
+  var html='';
+  for(var i=0;i<sites.length;i++) {
+    html+='<option value="'+esc(sites[i])+'">'+esc(sites[i])+'</option>';
+  }
+  sel.innerHTML=html;
+  if(sites.indexOf(cur)>=0) sel.value=cur;
+  else if(sites.length) sel.value=sites[0];
+}
+function persistSetting(key, value) {
+  return sb.from('app_settings').upsert({key:key, value:value}, {onConflict:'key'});
+}
 
 var RESA_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur', 'Rapport Conso'];
 var VEH_DOCS = ['Carte Grise', 'Certificat Homologation', 'Agrément ADR'];
@@ -864,27 +952,144 @@ function closeModal(id) {
 document.getElementById('loginLogo').src = LOGO_B64;
 document.getElementById('headerLogo').src = LOGO_B64;
 
-function loadVendorsForLogin() {
-  return sb.from('vendors').select('*').order('prenom').then(function(res){
+function ensureAdminsSeed(admins) {
+  var list = Array.isArray(admins) ? admins.slice() : [];
+  var hasMohamed=false, hasDefault=false;
+  for(var i=0;i<list.length;i++) {
+    var p=normalizeSiteName(list[i].prenom).toUpperCase();
+    var n=normalizeSiteName(list[i].nom).toUpperCase();
+    if(p==='MOHAMED' && n==='FETTAH') hasMohamed=true;
+    if(list[i].id==='admin-default' || (list[i].role==='admin' && p==='ADMINISTRATEUR')) hasDefault=true;
+  }
+  if(!hasDefault) {
+    list.unshift({id:'admin-default', prenom:'Administrateur', nom:'GCA', pin:APP.adminPin||'123456', role:'admin'});
+  }
+  if(!hasMohamed) {
+    list.push({id:'admin-mohamed', prenom:'Mohamed', nom:'FETTAH', pin:'474747', role:'directeur'});
+  }
+  return list;
+}
+
+function loadSettingsForLogin() {
+  return sb.from('app_settings').select('*').then(function(res){
     if(res.error) throw res.error;
-    APP.vendors = res.data || [];
-    return sb.from('app_settings').select('*').eq('key','admin_pin').then(function(res2){
-      if(!res2.error && res2.data && res2.data.length>0) APP.adminPin=res2.data[0].value;
+    var rows=res.data||[];
+    var admins=null;
+    var sites=null;
+    for(var i=0;i<rows.length;i++) {
+      var s=rows[i];
+      if(s.key==='admin_pin' && s.value) APP.adminPin=s.value;
+      if(s.key==='sites' && s.value) {
+        try {
+          var parsed=typeof s.value==='string'?JSON.parse(s.value):s.value;
+          if(Array.isArray(parsed)&&parsed.length) sites=parsed.map(normalizeSiteName).filter(Boolean);
+        } catch(e) {}
+      }
+      if(s.key==='admins' && s.value) {
+        try {
+          var parsedA=typeof s.value==='string'?JSON.parse(s.value):s.value;
+          if(Array.isArray(parsedA)&&parsedA.length) admins=parsedA;
+        } catch(e) {}
+      }
+    }
+    APP.sites = sites && sites.length ? sites : [DEFAULT_SITE];
+    APP.admins = ensureAdminsSeed(admins);
+    // Sync PIN principal avec le 1er admin
+    var primary=null;
+    for(var j=0;j<APP.admins.length;j++) {
+      if(APP.admins[j].role==='admin') { primary=APP.admins[j]; break; }
+    }
+    if(primary) {
+      if(APP.adminPin && primary.pin!==APP.adminPin) primary.pin=APP.adminPin;
+      else if(primary.pin) APP.adminPin=primary.pin;
+    }
+    // Persister seed Mohamed / sites si manquant
+    var needSaveAdmins=!admins || !admins.some(function(a){
+      return normalizeSiteName(a.prenom).toUpperCase()==='MOHAMED' && normalizeSiteName(a.nom).toUpperCase()==='FETTAH';
     });
-  }).then(function(){
-    populateLoginDropdown();
+    var needSaveSites=!sites;
+    var tasks=[];
+    if(needSaveAdmins) tasks.push(persistSetting('admins', JSON.stringify(APP.admins)));
+    if(needSaveSites) tasks.push(persistSetting('sites', JSON.stringify(APP.sites)));
+    return tasks.length ? Promise.all(tasks) : Promise.resolve();
+  }).catch(function(e){
+    console.warn('loadSettingsForLogin:', e);
+    APP.sites=[DEFAULT_SITE];
+    APP.admins=ensureAdminsSeed(null);
+  });
+}
+
+function loadVendorsForLogin() {
+  return Promise.all([
+    sb.from('vendors').select('*').order('prenom'),
+    loadSettingsForLogin()
+  ]).then(function(results){
+    var res=results[0];
+    if(res.error) throw res.error;
+    APP.vendors = (res.data||[]).map(function(v){ return Object.assign({}, v, {site:siteOf(v)}); });
+    populateLoginSiteDropdown();
   }).catch(function(e){
     console.error('loadVendorsForLogin error:',e);
-    populateLoginDropdown();
+    APP.vendors = APP.vendors || [];
+    populateLoginSiteDropdown();
   });
+}
+
+function populateLoginSiteDropdown() {
+  var siteSel=document.getElementById('loginSite');
+  var sites=getSites();
+  var html='<option value="">— Choisissez la concession —</option>';
+  for(var i=0;i<sites.length;i++) {
+    html+='<option value="'+esc(sites[i])+'">'+esc(sites[i])+'</option>';
+  }
+  siteSel.innerHTML=html;
+
+  var savedSite=localStorage.getItem('daf_site') || DEFAULT_SITE;
+  if(sites.indexOf(normalizeSiteName(savedSite))>=0) {
+    siteSel.value=normalizeSiteName(savedSite);
+  }
+  onLoginSiteChange();
+}
+
+function onLoginSiteChange() {
+  var siteSel=document.getElementById('loginSite');
+  var site=siteSel ? siteSel.value : '';
+  var sel=document.getElementById('loginName');
+  if(!site) {
+    sel.innerHTML='<option value="">— Choisissez d\'abord la concession —</option>';
+    return;
+  }
+  var html='<option value="">— Sélectionnez votre nom —</option>';
+  var siteVendors=vendorsForSite(site);
+  for(var i=0;i<siteVendors.length;i++) {
+    var v=siteVendors[i];
+    var fullName=((v.prenom||'')+' '+(v.nom||'')).trim();
+    html+='<option value="'+esc(fullName)+'" data-pin="'+esc(v.pin||'')+'" data-admin="0">'+esc(fullName)+'</option>';
+  }
+  var admins=getAdmins();
+  for(var a=0;a<admins.length;a++) {
+    var adm=admins[a];
+    var admName=adminDisplayName(adm);
+    var roleLabel=adm.role==='directeur'?'Directeur':'Admin';
+    html+='<option value="'+esc(admName)+'" data-pin="'+esc(adm.pin||'')+'" data-admin="1">⚙️ '+esc(admName)+' ('+roleLabel+')</option>';
+  }
+  sel.innerHTML=html;
+
+  var savedUser=localStorage.getItem('daf_user');
+  if(savedUser) {
+    for(var j=0;j<sel.options.length;j++) {
+      if(sel.options[j].value===savedUser) { sel.selectedIndex=j; break; }
+    }
+  }
 }
 
 function populateResaVendeurSelect(selectedValue) {
   var sel=document.getElementById('resaVendeur');
   var html='';
   var found=false;
-  for(var i=0;i<APP.vendors.length;i++) {
-    var v=APP.vendors[i];
+  var list=vendorsForSite(APP.site);
+  for(var i=0;i<list.length;i++) {
+    var v=list[i];
     var fullName=((v.prenom||'')+' '+(v.nom||'')).trim();
     if(fullName===selectedValue) found=true;
     html+='<option value="'+esc(fullName)+'">'+esc(fullName)+'</option>';
@@ -910,34 +1115,18 @@ function populateResaVendeurSelect(selectedValue) {
   }
 }
 
-function populateLoginDropdown() {
-  var sel=document.getElementById('loginName');
-  var html='<option value="">— Sélectionnez votre nom —</option>';
-  for(var i=0;i<APP.vendors.length;i++) {
-    var v=APP.vendors[i];
-    var fullName=((v.prenom||'')+' '+(v.nom||'')).trim();
-    html+='<option value="'+esc(fullName)+'" data-pin="'+esc(v.pin||'')+'" data-admin="0">'+esc(fullName)+'</option>';
-  }
-  html+='<option value="Administrateur" data-pin="" data-admin="1">⚙️ Administrateur</option>';
-  sel.innerHTML=html;
-
-  var savedUser=localStorage.getItem('daf_user');
-  if(savedUser) {
-    for(var j=0;j<sel.options.length;j++) {
-      if(sel.options[j].value===savedUser) { sel.selectedIndex=j; break; }
-    }
-  }
-}
-
 function doLogin() {
+  var siteSel=document.getElementById('loginSite');
+  var site=siteSel ? siteSel.value : '';
   var sel=document.getElementById('loginName');
   var name = sel.value;
   var pin = document.getElementById('loginPin').value.trim();
+  if(!site) { showToast('Sélectionnez la concession'); return; }
   if(!name) { showToast('Sélectionnez votre nom'); return; }
 
   var opt=sel.options[sel.selectedIndex];
   var isAdmin=opt.getAttribute('data-admin')==='1';
-  var expectedPin=isAdmin?APP.adminPin:opt.getAttribute('data-pin');
+  var expectedPin=opt.getAttribute('data-pin') || (isAdmin ? APP.adminPin : '');
 
   if(pin !== expectedPin) {
     document.getElementById('loginError').style.display='block';
@@ -946,13 +1135,16 @@ function doLogin() {
   document.getElementById('loginError').style.display='none';
   APP.user = name;
   APP.isAdmin = isAdmin;
+  APP.site = normalizeSiteName(site);
   localStorage.setItem('daf_user', name);
   localStorage.setItem('daf_is_admin', isAdmin?'1':'0');
+  localStorage.setItem('daf_site', APP.site);
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('appHeader').style.display='block';
   document.getElementById('bottomNav').style.display='flex';
   document.getElementById('userChip').textContent=name;
   document.getElementById('resaVendeur').value=isAdmin?'':name;
+  updateHeaderSite();
   applyAdminVisibility();
   loadAll();
   updateHeaderOffset();
@@ -969,6 +1161,7 @@ function logout() {
   if(!confirm('Changer d\'utilisateur ?')) return;
   localStorage.removeItem('daf_user');
   localStorage.removeItem('daf_is_admin');
+  // On conserve daf_site pour pré-sélectionner la concession
   location.reload();
 }
 
@@ -995,14 +1188,21 @@ function loadAll() {
 function loadVehicles() {
   return sb.from('vehicles').select('*').order('created_at').then(function(res){
     if(res.error) throw res.error;
-    APP.vehicles = res.data || [];
+    var all = (res.data||[]).map(function(v){ return Object.assign({}, v, {site:siteOf(v)}); });
+    APP.vehicles = all.filter(inCurrentSite);
   });
 }
 
 function loadReservations() {
   return sb.from('reservations').select('*').order('date_start').then(function(res){
     if(res.error) throw res.error;
-    APP.reservations = res.data || [];
+    var all = res.data || [];
+    var vehicleIds = {};
+    for(var i=0;i<APP.vehicles.length;i++) vehicleIds[APP.vehicles[i].id]=true;
+    APP.reservations = all.filter(function(r){
+      if(r.site) return inCurrentSite(r);
+      return !!vehicleIds[r.vehicle_id];
+    });
   });
 }
 
@@ -1353,8 +1553,9 @@ function syncPlanningFilterControls() {
   if(!userEl) return;
 
   var users={};
-  for(var i=0;i<APP.vendors.length;i++) {
-    var v=APP.vendors[i];
+  var siteVendors=vendorsForSite(APP.site);
+  for(var i=0;i<siteVendors.length;i++) {
+    var v=siteVendors[i];
     var name=((v.prenom||'')+' '+(v.nom||'')).trim();
     if(name) users[name]=true;
   }
@@ -1624,6 +1825,7 @@ function saveResa() {
   var promise;
   if(editId) promise=sb.from('reservations').update(data).eq('id',editId);
   else {
+    data.site=APP.site||DEFAULT_SITE;
     data.photos_depart=[]; data.photos_retour=[]; data.photos_degradation=[];
     // Pré-remplissage des relevés de départ avec les derniers indicateurs connus du véhicule (modifiables ensuite)
     var vehForResa=getVehicle(vehicleId);
@@ -3865,7 +4067,8 @@ APP.reprises=[];
 function loadReprises() {
   return sb.from('reprises').select('*').order('created_at',{ascending:false}).then(function(res){
     if(res.error) throw res.error;
-    APP.reprises=res.data||[];
+    var all=(res.data||[]).map(function(r){ return Object.assign({}, r, {site:siteOf(r)}); });
+    APP.reprises=all.filter(inCurrentSite);
   }).catch(function(e){console.error('loadReprises error:',e);});
 }
 
@@ -3912,6 +4115,7 @@ function saveReprise() {
     carrosserie:(type==='Porteur'&&carrosserie?carrosserie:null),
     immat:immat,
     agent:APP.user,
+    site:APP.site||DEFAULT_SITE,
     photos:[],
     date_expertise:toDateStr(new Date()),
     date_mec:parseDateFR(document.getElementById('repriseMec').value)||null,
@@ -4314,7 +4518,7 @@ function saveRepriseVehicleData(repriseId) {
   var anySigned=!!(rp.signature_client||rp.signature_agent);
   if(!APP.isAdmin && anySigned) {
     var pin=prompt('Modification après signature.\nEntrez le PIN administrateur :');
-    if(!pin||pin!==APP.adminPin) { showAlert('PIN administrateur incorrect.','🔒'); return; }
+    if(!isValidAdminPin(pin)) { showAlert('PIN administrateur incorrect.','🔒'); return; }
   }
   var mec=parseDateFR(document.getElementById('repriseMecEdit_'+repriseId).value);
   var ct=parseDateFR(document.getElementById('repriseCtEdit_'+repriseId).value);
@@ -4891,7 +5095,7 @@ function requireAdminPin(callback) {
   if(APP.isAdmin) { callback(); return; }
   var pin=prompt('Action réservée à l\'administrateur.\nEntrez le PIN administrateur :');
   if(pin===null) return;
-  if(pin!==APP.adminPin) { showAlert('PIN administrateur incorrect.', '🔒'); return; }
+  if(!isValidAdminPin(pin)) { showAlert('PIN administrateur incorrect.', '🔒'); return; }
   callback();
 }
 
@@ -4971,6 +5175,7 @@ function saveVehicle() {
     atelier_fin:atelierFin?atelierFin+'T23:59:59':null,
     motif_blocage:document.getElementById('vehMotif').value||null
   };
+  if(!editId) data.site=APP.site||DEFAULT_SITE;
 
   showLoader('Enregistrement...');
 
@@ -5041,28 +5246,125 @@ function storagePathFromUrl(url) {
 }
 
 // =============================================
-// VENDEURS (admin)
+// ADMINISTRATION (sites + admins + agents)
 // =============================================
 function renderVendorPage() {
-  document.getElementById('adminPinInput').value=APP.adminPin||'';
+  renderSitesAdminList();
+  renderAdminsAdminList();
+  var label=document.getElementById('vendorSiteLabel');
+  if(label) label.textContent=APP.site||DEFAULT_SITE;
   return sb.from('vendors').select('*').order('prenom').then(function(res){
     if(res.error) throw res.error;
-    APP.vendors=res.data||[];
+    APP.vendors=(res.data||[]).map(function(v){ return Object.assign({}, v, {site:siteOf(v)}); });
     renderVendorList();
   }).catch(function(e){showToast('Erreur chargement vendeurs');console.error(e);});
 }
 
+function renderSitesAdminList() {
+  var el=document.getElementById('sitesAdminList');
+  if(!el) return;
+  var sites=getSites();
+  var html='';
+  for(var i=0;i<sites.length;i++) {
+    var s=sites[i];
+    var canDelete=sites.length>1 && s!==DEFAULT_SITE;
+    html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--gray-light)">'+
+      '<div style="font-size:13px;font-weight:600">'+esc(s)+(s===normalizeSiteName(APP.site)?' <span style="color:var(--orange);font-size:11px">(session)</span>':'')+'</div>'+
+      (canDelete?'<button class="btn btn-danger btn-xs" onclick="removeSite(decodeURIComponent(\''+encodeURIComponent(s)+'\'))">Suppr.</button>':'')+
+      '</div>';
+  }
+  el.innerHTML=html||'<div style="font-size:12px;color:var(--gray)">Aucune concession</div>';
+}
+
+function addSite() {
+  var input=document.getElementById('newSiteName');
+  var name=normalizeSiteName(input && input.value);
+  if(!name) { showAlert('Indiquez le nom de la concession.'); return; }
+  var sites=getSites();
+  if(sites.indexOf(name)>=0) { showAlert('Cette concession existe déjà.'); return; }
+  sites.push(name);
+  showLoader('Enregistrement...');
+  persistSetting('sites', JSON.stringify(sites)).then(function(res){
+    if(res.error) throw res.error;
+    APP.sites=sites;
+    if(input) input.value='';
+    hideLoader();
+    renderSitesAdminList();
+    showToast('Concession ajoutée');
+  }).catch(function(e){hideLoader();showToast('Erreur: '+(e.message||JSON.stringify(e)));console.error(e);});
+}
+
+function removeSite(name) {
+  name=normalizeSiteName(name);
+  var sites=getSites().filter(function(s){ return s!==name; });
+  if(!sites.length) { showAlert('Il doit rester au moins une concession.'); return; }
+  if(!confirm('Supprimer la concession « '+name+' » ?\nLes agents/véhicules déjà rattachés restent en base.')) return;
+  showLoader('Suppression...');
+  persistSetting('sites', JSON.stringify(sites)).then(function(res){
+    if(res.error) throw res.error;
+    APP.sites=sites;
+    hideLoader();
+    renderSitesAdminList();
+    showToast('Concession supprimée');
+  }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+}
+
+function renderAdminsAdminList() {
+  var el=document.getElementById('adminsAdminList');
+  if(!el) return;
+  var admins=getAdmins();
+  var html='';
+  for(var i=0;i<admins.length;i++) {
+    var a=admins[i];
+    var roleLabel=a.role==='directeur'?'Directeur':'Administrateur';
+    html+='<div style="padding:10px 0;border-bottom:1px solid var(--gray-light)">'+
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">'+
+      '<div><div style="font-size:14px;font-weight:700">'+esc(adminDisplayName(a))+'</div>'+
+      '<div style="font-size:11px;color:var(--gray)">'+esc(roleLabel)+'</div></div></div>'+
+      '<div style="display:flex;gap:8px;align-items:center">'+
+      '<input type="password" inputmode="numeric" maxlength="6" class="form-input" id="adminPinEdit_'+esc(a.id)+'" value="'+esc(a.pin||'')+'" placeholder="PIN" style="max-width:120px">'+
+      '<button class="btn btn-primary btn-sm" onclick="saveAdminAccountPin(\''+esc(a.id)+'\')">Enregistrer PIN</button>'+
+      '</div></div>';
+  }
+  el.innerHTML=html;
+}
+
+function saveAdminAccountPin(adminId) {
+  var input=document.getElementById('adminPinEdit_'+adminId);
+  var pin=input ? input.value.trim() : '';
+  if(!pin||pin.length<4) { showAlert('Le code PIN doit contenir entre 4 et 6 chiffres.'); return; }
+  var admins=getAdmins().map(function(a){
+    if(a.id===adminId) return Object.assign({}, a, {pin:pin});
+    return a;
+  });
+  showLoader('Enregistrement...');
+  var tasks=[persistSetting('admins', JSON.stringify(admins))];
+  var primary=null;
+  for(var i=0;i<admins.length;i++) if(admins[i].id===adminId && admins[i].role==='admin') primary=admins[i];
+  if(primary) tasks.push(persistSetting('admin_pin', pin));
+  Promise.all(tasks).then(function(results){
+    for(var i=0;i<results.length;i++) if(results[i].error) throw results[i].error;
+    APP.admins=admins;
+    if(primary) APP.adminPin=pin;
+    hideLoader();
+    renderAdminsAdminList();
+    showToast('PIN mis à jour');
+  }).catch(function(e){hideLoader();showToast('Erreur: '+(e.message||JSON.stringify(e)));console.error(e);});
+}
+
 function renderVendorList() {
   var html='';
-  if(APP.vendors.length===0) {
-    html='<div class="empty-state"><div class="empty-icon">👤</div><div class="empty-text">Aucun agent</div><div class="empty-sub">Ajoutez les agents DAF Trucks autorisés à se connecter</div></div>';
+  var list=vendorsForSite(APP.site);
+  if(list.length===0) {
+    html='<div class="empty-state"><div class="empty-icon">👤</div><div class="empty-text">Aucun agent sur ce site</div><div class="empty-sub">Ajoutez les agents DAF Trucks de « '+esc(APP.site||DEFAULT_SITE)+' »</div></div>';
   }
-  for(var i=0;i<APP.vendors.length;i++) {
-    var v=APP.vendors[i];
+  for(var i=0;i<list.length;i++) {
+    var v=list[i];
     var fullName=((v.prenom||'')+' '+(v.nom||'')).trim();
     html+='<div class="card"><div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:10px">'+
       '<div><div style="font-size:14px;font-weight:700">'+esc(fullName)+'</div>'+
-      '<div style="font-size:12px;color:var(--gray);letter-spacing:2px;margin-top:2px">PIN : '+esc(v.pin||'')+'</div></div>'+
+      '<div style="font-size:12px;color:var(--gray);letter-spacing:2px;margin-top:2px">PIN : '+esc(v.pin||'')+'</div>'+
+      '<div style="font-size:11px;color:var(--gray);margin-top:2px">'+esc(siteOf(v))+'</div></div>'+
       '<div style="display:flex;gap:6px">'+
       '<button class="btn btn-light btn-sm" onclick="editVendor(\''+v.id+'\')">✏️</button>'+
       '<button class="btn btn-danger btn-sm" onclick="deleteVendor(\''+v.id+'\')">🗑️</button>'+
@@ -5077,6 +5379,7 @@ function openAddVendor() {
   document.getElementById('vendorNom').value='';
   document.getElementById('vendorPin').value='';
   document.getElementById('editVendorId').value='';
+  fillSiteSelect(document.getElementById('vendorSite'), APP.site);
   openModal('modalVendor');
 }
 
@@ -5089,6 +5392,7 @@ function editVendor(id) {
   document.getElementById('vendorNom').value=v.nom||'';
   document.getElementById('vendorPin').value=v.pin||'';
   document.getElementById('editVendorId').value=id;
+  fillSiteSelect(document.getElementById('vendorSite'), siteOf(v));
   openModal('modalVendor');
 }
 
@@ -5096,12 +5400,13 @@ function saveVendor() {
   var prenom=document.getElementById('vendorPrenom').value.trim();
   var nom=document.getElementById('vendorNom').value.trim();
   var pin=document.getElementById('vendorPin').value.trim();
+  var site=normalizeSiteName(document.getElementById('vendorSite').value)||(APP.site||DEFAULT_SITE);
   var editId=document.getElementById('editVendorId').value;
   if(!prenom) { showAlert('Le prénom est requis.'); return; }
   if(!nom) { showAlert('Le nom est requis.'); return; }
   if(!pin||pin.length<4) { showAlert('Le code PIN doit contenir entre 4 et 6 chiffres.'); return; }
 
-  var data={prenom:prenom, nom:nom, pin:pin};
+  var data={prenom:prenom, nom:nom, pin:pin, site:site};
   showLoader('Enregistrement...');
   var promise;
   if(editId) promise=sb.from('vendors').update(data).eq('id',editId);
@@ -5126,18 +5431,6 @@ function deleteVendor(id) {
     hideLoader();
     showToast('Agent supprimé');
   }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
-}
-
-function saveAdminPin() {
-  var pin=document.getElementById('adminPinInput').value.trim();
-  if(!pin||pin.length<4) { showAlert('Le code PIN doit contenir entre 4 et 6 chiffres.'); return; }
-  showLoader('Enregistrement...');
-  sb.from('app_settings').upsert({key:'admin_pin', value:pin}).then(function(res){
-    if(res.error) throw res.error;
-    APP.adminPin=pin;
-    hideLoader();
-    showToast('PIN administrateur mis à jour');
-  }).catch(function(e){hideLoader();showToast('Erreur: '+(e.message||JSON.stringify(e)));console.error(e);});
 }
 
 
@@ -5298,17 +5591,27 @@ for(var oi=0;oi<overlayIds.length;oi++) {
 }
 
 var savedUser=localStorage.getItem('daf_user');
-if(savedUser) {
+var savedSite=localStorage.getItem('daf_site');
+if(savedUser && savedSite) {
   APP.user=savedUser;
   APP.isAdmin=localStorage.getItem('daf_is_admin')==='1';
+  APP.site=normalizeSiteName(savedSite)||DEFAULT_SITE;
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('appHeader').style.display='block';
   document.getElementById('bottomNav').style.display='flex';
   document.getElementById('userChip').textContent=savedUser;
   document.getElementById('resaVendeur').value=APP.isAdmin?'':savedUser;
+  updateHeaderSite();
   applyAdminVisibility();
-  loadAll();
-  updateHeaderOffset();
+  // Charger settings (admins/sites) puis données filtrées
+  loadSettingsForLogin().then(function(){
+    loadAll();
+    updateHeaderOffset();
+  });
+} else if(savedUser && !savedSite) {
+  // Ancienne session sans site : forcer un nouveau login
+  localStorage.removeItem('daf_user');
+  localStorage.removeItem('daf_is_admin');
 }
 
 // =============================================
