@@ -297,6 +297,22 @@ input[type="file"] { display: none; }
     <div class="page-title">Planning</div>
     <button class="btn btn-orange btn-sm" onclick="openNewResa()">+ Réserver</button>
   </div>
+  <div style="display:grid;gap:8px;margin-bottom:12px">
+    <div class="form-group" style="margin-bottom:0">
+      <select class="form-input" id="planningGroupFilter" onchange="setPlanningFilters()">
+        <option value="all">Tous les groupes</option>
+        <option value="Tracteurs de démonstration">Tracteurs de démonstration</option>
+        <option value="Tracteurs relais">Tracteurs relais</option>
+        <option value="Tracteurs de location">Tracteurs de location</option>
+        <option value="Voitures de courtoisie">Voitures de courtoisie</option>
+      </select>
+    </div>
+    <div class="form-group" style="margin-bottom:0">
+      <select class="form-input" id="planningUserFilter" onchange="setPlanningFilters()">
+        <option value="all">Tous les utilisateurs</option>
+      </select>
+    </div>
+  </div>
   <div class="card">
     <div class="card-body">
       <div class="cal-header">
@@ -700,7 +716,9 @@ var APP = {
   selectedVehicleId: null,
   resaFilter: 'current',
   docsFilter: 'all',
-  vehicleGroupFilter: 'all'
+  vehicleGroupFilter: 'all',
+  planningGroupFilter: 'all',
+  planningUserFilter: 'all'
 };
 
 var RESA_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur', 'Rapport Conso'];
@@ -1239,14 +1257,74 @@ function changeMonth(dir) {
 
 var CAL_COLORS = ['#003087','#E8601C','#10B981','#8B5CF6','#EC4899','#F59E0B','#06B6D4','#84CC16'];
 
+function getPlanningVehicles() {
+  var list=APP.vehicles.slice();
+  if(APP.planningGroupFilter && APP.planningGroupFilter!=='all') {
+    list=list.filter(function(v){ return getVehicleGroup(v)===APP.planningGroupFilter; });
+  }
+  return list;
+}
+
+function reservationMatchesPlanningFilters(r) {
+  if(!r) return false;
+  if(APP.planningUserFilter && APP.planningUserFilter!=='all') {
+    if(r.vendeur!==APP.planningUserFilter && r.vendeur_retour!==APP.planningUserFilter) return false;
+  }
+  if(APP.planningGroupFilter && APP.planningGroupFilter!=='all') {
+    var veh=getVehicle(r.vehicle_id);
+    if(!veh || getVehicleGroup(veh)!==APP.planningGroupFilter) return false;
+  }
+  return true;
+}
+
 function isDateReserved(dateStr, vehicleId) {
   if(!vehicleId) return false;
   for(var i=0;i<APP.reservations.length;i++) {
     var r=APP.reservations[i];
     if(r.vehicle_id!==vehicleId) continue;
-    if(dateStr>=r.date_start && dateStr<=r.date_end) return true;
+    if(dateStr<r.date_start || dateStr>r.date_end) continue;
+    if(!reservationMatchesPlanningFilters(r)) continue;
+    return true;
   }
   return false;
+}
+
+function syncPlanningFilterControls() {
+  var groupEl=document.getElementById('planningGroupFilter');
+  var userEl=document.getElementById('planningUserFilter');
+  if(groupEl) groupEl.value=APP.planningGroupFilter||'all';
+  if(!userEl) return;
+
+  var users={};
+  for(var i=0;i<APP.vendors.length;i++) {
+    var v=APP.vendors[i];
+    var name=((v.prenom||'')+' '+(v.nom||'')).trim();
+    if(name) users[name]=true;
+  }
+  for(var ri=0;ri<APP.reservations.length;ri++) {
+    var r=APP.reservations[ri];
+    if(r.vendeur) users[r.vendeur]=true;
+    if(r.vendeur_retour) users[r.vendeur_retour]=true;
+  }
+
+  var current=APP.planningUserFilter||'all';
+  var names=Object.keys(users).sort(function(a,b){ return a.localeCompare(b,'fr'); });
+  var html='<option value="all">Tous les utilisateurs</option>';
+  for(var ni=0;ni<names.length;ni++) {
+    html+='<option value="'+esc(names[ni])+'">'+esc(getVendeurDisplay(names[ni])||names[ni])+'</option>';
+  }
+  userEl.innerHTML=html;
+  if(current!=='all' && !users[current]) current='all';
+  APP.planningUserFilter=current;
+  userEl.value=current;
+}
+
+function setPlanningFilters() {
+  var groupEl=document.getElementById('planningGroupFilter');
+  var userEl=document.getElementById('planningUserFilter');
+  APP.planningGroupFilter=groupEl?groupEl.value:'all';
+  APP.planningUserFilter=userEl?userEl.value:'all';
+  renderPlanning();
 }
 
 function renderCalendar() {
@@ -1256,6 +1334,7 @@ function renderCalendar() {
   var firstDay=(new Date(m.getFullYear(),m.getMonth(),1).getDay()+6)%7;
   var daysInMonth=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
   var today=new Date(); today.setHours(0,0,0,0);
+  var vehicles=getPlanningVehicles();
 
   var html='<div class="cal-day-label">L</div><div class="cal-day-label">M</div><div class="cal-day-label">M</div><div class="cal-day-label">J</div><div class="cal-day-label">V</div><div class="cal-day-label">S</div><div class="cal-day-label">D</div>';
   for(var i=0;i<firstDay;i++) html+='<div></div>';
@@ -1266,12 +1345,14 @@ function renderCalendar() {
     if(date.getTime()===today.getTime()) cls.push('today');
     if(date<today) cls.push('past');
 
-    // Une bande par véhicule : couleur si réservé, hachuré gris si atelier, rien si libre
+    // Une bande par véhicule (filtré) : couleur si réservé, hachuré gris si atelier, rien si libre
     var barsHtml='';
-    for(var vi=0;vi<APP.vehicles.length;vi++) {
-      var v=APP.vehicles[vi];
+    for(var vi=0;vi<vehicles.length;vi++) {
+      var v=vehicles[vi];
+      var fullIndex=-1;
+      for(var fj=0;fj<APP.vehicles.length;fj++) if(APP.vehicles[fj].id===v.id) { fullIndex=fj; break; }
       if(isDateReserved(ds, v.id)) {
-        var color=CAL_COLORS[vi%CAL_COLORS.length];
+        var color=CAL_COLORS[(fullIndex>=0?fullIndex:vi)%CAL_COLORS.length];
         barsHtml+='<div class="cal-day-bar" style="background:'+color+'"></div>';
       } else if(isVehicleInAtelier(v, ds)) {
         barsHtml+='<div class="cal-day-bar atelier"></div>';
@@ -1289,20 +1370,29 @@ function renderCalendar() {
 
   // Légende dynamique
   var legHtml='';
-  for(var vi=0;vi<APP.vehicles.length;vi++) {
-    var color=CAL_COLORS[vi%CAL_COLORS.length];
-    legHtml+='<div class="legend-item"><div class="legend-dot" style="background:'+color+'"></div><span>'+esc(APP.vehicles[vi].immat||('Véhicule '+(vi+1)))+'</span></div>';
+  for(var vi=0;vi<vehicles.length;vi++) {
+    var fullIndex=-1;
+    for(var fj=0;fj<APP.vehicles.length;fj++) if(APP.vehicles[fj].id===vehicles[vi].id) { fullIndex=fj; break; }
+    var color=CAL_COLORS[(fullIndex>=0?fullIndex:vi)%CAL_COLORS.length];
+    legHtml+='<div class="legend-item"><div class="legend-dot" style="background:'+color+'"></div><span>'+esc(vehicles[vi].immat||('Véhicule '+(vi+1)))+'</span></div>';
   }
+  if(vehicles.length===0) legHtml+='<div class="legend-item"><span style="color:var(--gray)">Aucun véhicule pour ce filtre</span></div>';
   legHtml+='<div class="legend-item"><div class="legend-dot" style="background:repeating-linear-gradient(45deg,#94a3b8,#94a3b8 2px,#cbd5e1 2px,#cbd5e1 4px)"></div>🔧 Atelier</div>';
   document.getElementById('legendDynamic').innerHTML=legHtml;
 }
 
 function calClick(dateStr) {
-  var resas=APP.reservations.filter(function(r){return dateStr>=r.date_start && dateStr<=r.date_end;});
+  var resas=APP.reservations.filter(function(r){
+    return dateStr>=r.date_start && dateStr<=r.date_end && reservationMatchesPlanningFilters(r);
+  });
   if(resas.length>0) openResaDetail(resas[0].id);
 }
 
-function renderPlanning() { renderCalendar(); renderResaList(); }
+function renderPlanning() {
+  syncPlanningFilterControls();
+  renderCalendar();
+  renderResaList();
+}
 
 // =============================================
 // RESERVATIONS
@@ -1337,13 +1427,13 @@ function buildResaCard(r) {
 }
 
 function renderResaList() {
-  var list=APP.reservations.slice();
+  var list=APP.reservations.filter(reservationMatchesPlanningFilters);
   list.sort(function(a,b){return b.date_start.localeCompare(a.date_start);});
   if(APP.resaFilter==='current') list=list.filter(function(r){var s=getResaStatus(r); return s==='active'||s==='upcoming';});
   else if(APP.resaFilter==='past') list=list.filter(function(r){return getResaStatus(r)==='past';});
-  // 'all' : pas de filtre
+  // 'all' : pas de filtre statut
   var html='';
-  if(list.length===0) html='<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-text">Aucune réservation</div></div>';
+  if(list.length===0) html='<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-text">Aucune réservation</div><div class="empty-sub">Modifiez les filtres groupe / utilisateur</div></div>';
   else for(var i=0;i<list.length;i++) html+=buildResaCard(list[i]);
   document.getElementById('resaList').innerHTML=html;
 }
