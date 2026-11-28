@@ -637,7 +637,7 @@ input[type="file"] { display: none; }
       <div class="form-group"><label class="form-label">Immatriculation</label><input type="text" class="form-input" id="vehImmat" placeholder="AB-123-CD" style="text-transform:uppercase;font-size:18px;font-weight:700;letter-spacing:2px"></div>
       <div class="form-group"><label class="form-label">Modèle</label><input type="text" class="form-input" id="vehModele" placeholder="ex: XF 480"></div>
       <div class="form-group"><label class="form-label">Groupe</label>
-        <select class="form-input" id="vehGroupe">
+        <select class="form-input" id="vehGroupe" onchange="syncVehicleEcheancesVisibility()">
           <option value="Tracteurs de démonstration">Tracteurs de démonstration</option>
           <option value="Tracteurs relais">Tracteurs relais</option>
           <option value="Tracteurs de location">Tracteurs de location</option>
@@ -658,12 +658,15 @@ input[type="file"] { display: none; }
         <textarea class="form-input" id="vehNote" rows="3" placeholder="ex: Idéal pour démonstration longue distance, faible consommation, cabine confort XXL..."></textarea>
       </div>
       <div class="form-group"><label class="form-label">Kilométrage actuel</label><input type="number" class="form-input" id="vehKm" placeholder="0"></div>
-      <div class="section-title">Échéances</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div class="form-group"><label class="form-label">Contrôle technique</label><input type="date" class="form-input" id="vehCT"></div>
-        <div class="form-group"><label class="form-label">Chronotachygraphe</label><input type="date" class="form-input" id="vehChrono"></div>
+      <div id="vehEcheancesBlock">
+        <div class="section-title">Échéances</div>
+        <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Non applicable aux tracteurs de démonstration.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="form-group"><label class="form-label">Contrôle technique</label><input type="date" class="form-input" id="vehCT"></div>
+          <div class="form-group"><label class="form-label">Chronotachygraphe</label><input type="date" class="form-input" id="vehChrono"></div>
+        </div>
+        <div class="form-group"><label class="form-label">Révision</label><input type="date" class="form-input" id="vehRevision"></div>
       </div>
-      <div class="form-group"><label class="form-label">Révision</label><input type="date" class="form-input" id="vehRevision"></div>
       <div class="section-title">Indisponibilité atelier</div>
       <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Si renseigné, le véhicule sera indisponible et bloqué dans le planning sur cette période.</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -878,6 +881,12 @@ function getVehicleGroup(v) {
 
 function vehicleNeedsAdBlue(v) {
   return getVehicleGroup(v)!=='Voitures de courtoisie';
+}
+
+function vehicleNeedsRegulatoryDates(vOrGroup) {
+  var group=typeof vOrGroup==='string'?vOrGroup:getVehicleGroup(vOrGroup);
+  // Pas de CT / tachy / révision pour les tracteurs de démonstration
+  return group!=='Tracteurs de démonstration';
 }
 
 function isDepartSigned(r) {
@@ -5409,15 +5418,18 @@ function buildVehicleCardHtml(v, today) {
     (showAdBlue?'<div class="vehicle-indicator"><div class="vehicle-indicator-icon">💧</div><div class="vehicle-indicator-value">'+adblueDisplay+'</div><div class="vehicle-indicator-label">AdBlue</div></div>':'')+
     '</div>';
 
-  var datesHtml='<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--gray-light)">'+
-    '<div style="font-size:12px;font-weight:700;margin-bottom:8px;color:var(--dark)">Échéances</div>'+
-    '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Contrôle technique</label>'+
-    '<input type="date" class="form-input" value="'+(v.date_controle_technique||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_controle_technique\',this.value)"></div>'+
-    '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Chronotachygraphe</label>'+
-    '<input type="date" class="form-input" value="'+(v.date_chronotachygraphe||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_chronotachygraphe\',this.value)"></div>'+
-    '<div class="form-group" style="margin-bottom:0"><label class="form-label">Révision</label>'+
-    '<input type="date" class="form-input" value="'+(v.date_revision||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_revision\',this.value)"></div>'+
-    '</div>';
+  var datesHtml='';
+  if(vehicleNeedsRegulatoryDates(v)) {
+    datesHtml='<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--gray-light)">'+
+      '<div style="font-size:12px;font-weight:700;margin-bottom:8px;color:var(--dark)">Échéances</div>'+
+      '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Contrôle technique</label>'+
+      '<input type="date" class="form-input" value="'+(v.date_controle_technique||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_controle_technique\',this.value)"></div>'+
+      '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Chronotachygraphe</label>'+
+      '<input type="date" class="form-input" value="'+(v.date_chronotachygraphe||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_chronotachygraphe\',this.value)"></div>'+
+      '<div class="form-group" style="margin-bottom:0"><label class="form-label">Révision</label>'+
+      '<input type="date" class="form-input" value="'+(v.date_revision||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_revision\',this.value)"></div>'+
+      '</div>';
+  }
 
   var atelierHtml='';
   var inAtelier=isVehicleInAtelier(v, today);
@@ -5526,6 +5538,19 @@ function requireAdminPin(callback) {
   callback();
 }
 
+function syncVehicleEcheancesVisibility() {
+  var block=document.getElementById('vehEcheancesBlock');
+  if(!block) return;
+  var groupe=document.getElementById('vehGroupe').value;
+  var show=vehicleNeedsRegulatoryDates(groupe);
+  block.style.display=show?'block':'none';
+  if(!show) {
+    document.getElementById('vehCT').value='';
+    document.getElementById('vehChrono').value='';
+    document.getElementById('vehRevision').value='';
+  }
+}
+
 function openAddVehicle() {
   requireAdminPin(function(){
     document.getElementById('modalVehicleTitle').textContent='Nouveau véhicule';
@@ -5544,6 +5569,7 @@ function openAddVehicle() {
   document.getElementById('vehPhotoInput').value='';
   document.getElementById('vehPhotoPreviewWrap').style.display='none';
   document.getElementById('editVehicleId').value='';
+  syncVehicleEcheancesVisibility();
   openModal('modalVehicle');
   }); // fin requireAdminPin
 }
@@ -5572,6 +5598,7 @@ function editVehicle(id) {
     document.getElementById('vehPhotoPreviewWrap').style.display='none';
   }
   document.getElementById('editVehicleId').value=id;
+  syncVehicleEcheancesVisibility();
   openModal('modalVehicle');
   }); // fin requireAdminPin
 }
@@ -5583,7 +5610,13 @@ function saveVehicleDateField(vehicleId, field, value) {
     date_revision:true
   };
   if(!allowed[field]) return;
-  if(!getVehicle(vehicleId)) { showAlert('Véhicule introuvable.'); return; }
+  var veh=getVehicle(vehicleId);
+  if(!veh) { showAlert('Véhicule introuvable.'); return; }
+  if(!vehicleNeedsRegulatoryDates(veh)) {
+    showAlert('Les échéances CT / Tachy / Révision ne s\'appliquent pas aux tracteurs de démonstration.');
+    render();
+    return;
+  }
 
   var data={};
   data[field]=value||null;
@@ -5615,6 +5648,7 @@ function saveVehicle() {
 
   var groupe=document.getElementById('vehGroupe').value;
   if(VEHICLE_GROUPS.indexOf(groupe)<0) groupe=DEFAULT_VEHICLE_GROUP;
+  var needsDates=vehicleNeedsRegulatoryDates(groupe);
 
   var data={
     immat:immat,
@@ -5622,9 +5656,9 @@ function saveVehicle() {
     groupe:groupe,
     note_commerciale:document.getElementById('vehNote').value.trim()||null,
     kilometrage_actuel:parseInt(document.getElementById('vehKm').value)||0,
-    date_controle_technique:document.getElementById('vehCT').value||null,
-    date_chronotachygraphe:document.getElementById('vehChrono').value||null,
-    date_revision:document.getElementById('vehRevision').value||null,
+    date_controle_technique:needsDates?(document.getElementById('vehCT').value||null):null,
+    date_chronotachygraphe:needsDates?(document.getElementById('vehChrono').value||null):null,
+    date_revision:needsDates?(document.getElementById('vehRevision').value||null):null,
     atelier_debut:atelierDebut?atelierDebut+'T00:00:00':null,
     atelier_fin:atelierFin?atelierFin+'T23:59:59':null,
     motif_blocage:document.getElementById('vehMotif').value||null
