@@ -729,8 +729,8 @@ input[type="file"] { display: none; }
     <div id="alertMsg" style="font-size:14px;font-weight:600;color:#111827;text-align:center;line-height:1.5;margin-bottom:18px;word-break:break-word;white-space:pre-line"></div>
     <div id="alertActions" style="display:grid;gap:8px">
       <button id="alertOkBtn" onclick="closeAlert()" style="width:100%;padding:12px;background:#003087;color:white;border:none;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer">OK</button>
-      <button id="alertCancelBtn" onclick="cancelConfirm()" style="display:none;width:100%;padding:12px;background:#F3F4F6;color:#374151;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer">Annuler</button>
-      <button id="alertConfirmBtn" onclick="acceptConfirm()" style="display:none;width:100%;padding:12px;background:#DC2626;color:white;border:none;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer">Confirmer</button>
+      <button id="alertCancelBtn" onclick="cancelConfirm()" style="display:none;width:100%;padding:12px;background:#F3F4F6;color:#374151;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer">ANNULER</button>
+      <button id="alertConfirmBtn" onclick="acceptConfirm()" style="display:none;width:100%;padding:12px;background:#DC2626;color:white;border:none;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer">CONFIRMER</button>
     </div>
   </div>
 </div>
@@ -1042,10 +1042,20 @@ function showConfirm(msg, options) {
   var confirmBtn=document.getElementById('alertConfirmBtn');
   cancelBtn.style.display='block';
   confirmBtn.style.display='block';
-  cancelBtn.textContent=options.cancelLabel||'Annuler';
-  confirmBtn.textContent=options.confirmLabel||'Confirmer';
+  cancelBtn.textContent=options.cancelLabel||'ANNULER';
+  confirmBtn.textContent=options.confirmLabel||'CONFIRMER';
   confirmBtn.style.background=options.danger===false?'#003087':'#DC2626';
   document.getElementById('alertOverlay').style.display='flex';
+}
+
+function confirmDelete(msg, onConfirm, icon) {
+  showConfirm(msg, {
+    icon: icon||'🗑️',
+    cancelLabel: 'ANNULER',
+    confirmLabel: 'CONFIRMER',
+    danger: true,
+    onConfirm: onConfirm
+  });
 }
 
 function closeAlert() {
@@ -1291,11 +1301,18 @@ function applyAdminVisibility() {
 }
 
 function logout() {
-  if(!confirm('Changer d\'utilisateur ?')) return;
-  localStorage.removeItem('daf_user');
-  localStorage.removeItem('daf_is_admin');
-  // On conserve daf_site pour pré-sélectionner la concession
-  location.reload();
+  showConfirm('Changer d\'utilisateur ?', {
+    icon:'👤',
+    cancelLabel:'ANNULER',
+    confirmLabel:'CONFIRMER',
+    danger:false,
+    onConfirm:function(){
+      localStorage.removeItem('daf_user');
+      localStorage.removeItem('daf_is_admin');
+      // On conserve daf_site pour pré-sélectionner la concession
+      location.reload();
+    }
+  });
 }
 
 document.getElementById('loginPin').addEventListener('keydown', function(e){ if(e.key==='Enter') doLogin(); });
@@ -2354,8 +2371,8 @@ function deleteResa(id) {
   var departSigned=!!(r.signature_depart && r.signature_vendeur_depart);
 
   if(APP.isAdmin) {
-    if(!confirm('Supprimer cette réservation ?')) return;
-    return doDeleteResa(id);
+    confirmDelete('Supprimer ce prêt ?\n\nCette action est irréversible.', function(){ doDeleteResa(id); });
+    return;
   }
 
   // Agent non-admin : uniquement sa propre réservation ET départ non signé
@@ -2367,8 +2384,7 @@ function deleteResa(id) {
     showAlert('Cette réservation ne peut plus être supprimée car le départ a été signé. Contactez l\'administrateur.', '🔒');
     return;
   }
-  if(!confirm('Supprimer cette réservation ?')) return;
-  doDeleteResa(id);
+  confirmDelete('Supprimer ce prêt ?\n\nCette action est irréversible.', function(){ doDeleteResa(id); });
 }
 
 function doDeleteResa(id) {
@@ -2425,7 +2441,10 @@ function uploadResaDoc(resaId, docKey, input) {
 
 function deleteResaDoc(resaId, docKey, index) {
   if(!APP.isAdmin) { showAlert('Suppression de documents réservée à l\'administrateur.', '🔒'); return; }
-  if(!confirm('Supprimer ce fichier ?')) return;
+  confirmDelete('Supprimer ce fichier ?', function(){ doDeleteResaDoc(resaId, docKey, index); });
+}
+
+function doDeleteResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
   var files=getDocFiles(r, docKey).slice();
   var fileToDelete=files[index];
@@ -2866,7 +2885,10 @@ function saveDriverInfoRetour(resaId) {
 
 function deletePhoto(resaId, type, index) {
   if(!APP.isAdmin) { showAlert('Suppression de photos réservée à l\'administrateur.', '🔒'); return; }
-  if(!confirm('Supprimer cette photo ?')) return;
+  confirmDelete('Supprimer cette photo ?', function(){ doDeletePhoto(resaId, type, index); });
+}
+
+function doDeletePhoto(resaId, type, index) {
   var r=getResa(resaId); if(!r) return;
   var key=type==='depart'?'photos_depart':(type==='retour'?'photos_retour':'photos_degradation');
   var photos=(r[key]||[]).slice();
@@ -4163,8 +4185,8 @@ function requestOpenArchive() {
     'Voulez-vous continuer ?',
     {
       icon:'⚠️',
-      confirmLabel:'Continuer',
-      cancelLabel:'Annuler',
+      confirmLabel:'CONFIRMER',
+      cancelLabel:'ANNULER',
       danger:false,
       onConfirm:function(){ openArchiveModal(); }
     }
@@ -4192,8 +4214,8 @@ function downloadCompletedResasZips() {
     'Les prêts en cours et les départs futurs ne sont pas inclus.',
     {
       icon:'📦',
-      confirmLabel:'Télécharger',
-      cancelLabel:'Annuler',
+      confirmLabel:'CONFIRMER',
+      cancelLabel:'ANNULER',
       danger:false,
       onConfirm:function(){ runDownloadCompletedResasZips(list); }
     }
@@ -4240,16 +4262,16 @@ function deleteCompletedResas() {
     'Avez-vous bien téléchargé les ZIP (étape 1) ?\nCette action est irréversible.',
     {
       icon:'⚠️',
-      confirmLabel:'Oui, continuer',
-      cancelLabel:'Annuler',
+      confirmLabel:'CONFIRMER',
+      cancelLabel:'ANNULER',
       danger:true,
       onConfirm:function(){
         showConfirm(
           'Confirmation finale\n\nSupprimer maintenant '+list.length+' prêt(s) terminé(s) ?',
           {
             icon:'🗑️',
-            confirmLabel:'Supprimer définitivement',
-            cancelLabel:'Annuler',
+            confirmLabel:'CONFIRMER',
+            cancelLabel:'ANNULER',
             danger:true,
             onConfirm:function(){ runDeleteCompletedResas(list); }
           }
@@ -4674,19 +4696,20 @@ function uploadRepriseDegats(repriseId, input) {
 }
 
 function deleteRepriseDegat(repriseId, index) {
-  if(!confirm('Supprimer cette photo ?')) return;
-  var rp=null; for(var i=0;i<APP.reprises.length;i++) if(APP.reprises[i].id===repriseId) rp=APP.reprises[i];
-  if(!rp) return;
-  var degats=(rp.degats||[]).slice();
-  var url=degats[index]&&degats[index].url;
-  degats.splice(index,1);
-  showLoader('Suppression...');
-  var storageP=Promise.resolve();
-  if(url) { var path=storagePathFromUrl(url); if(path) storageP=sb.storage.from('daf-documents').remove([path]).catch(function(e){console.error(e);}); }
-  storageP.then(function(){ return sb.from('reprises').update({degats:degats}).eq('id',repriseId); })
-  .then(function(){ return loadReprises(); }).then(function(){
-    hideLoader(); openRepriseDetail(repriseId); showToast('Photo supprimée');
-  }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  confirmDelete('Supprimer cette photo ?', function(){
+    var rp=null; for(var i=0;i<APP.reprises.length;i++) if(APP.reprises[i].id===repriseId) rp=APP.reprises[i];
+    if(!rp) return;
+    var degats=(rp.degats||[]).slice();
+    var url=degats[index]&&degats[index].url;
+    degats.splice(index,1);
+    showLoader('Suppression...');
+    var storageP=Promise.resolve();
+    if(url) { var path=storagePathFromUrl(url); if(path) storageP=sb.storage.from('daf-documents').remove([path]).catch(function(e){console.error(e);}); }
+    storageP.then(function(){ return sb.from('reprises').update({degats:degats}).eq('id',repriseId); })
+    .then(function(){ return loadReprises(); }).then(function(){
+      hideLoader(); openRepriseDetail(repriseId); showToast('Photo supprimée');
+    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  });
 }
 
 function updateRepriseDegatNote(repriseId, index, note) {
@@ -4701,19 +4724,20 @@ function updateRepriseDegatNote(repriseId, index, note) {
 }
 
 function deleteReprisePhoto(repriseId, index) {
-  if(!confirm('Supprimer cette photo ?')) return;
-  var rp=null; for(var i=0;i<APP.reprises.length;i++) if(APP.reprises[i].id===repriseId) rp=APP.reprises[i];
-  if(!rp) return;
-  var photos=(rp.photos||[]).slice();
-  var url=photos[index];
-  photos.splice(index,1);
-  showLoader('Suppression...');
-  var storageP=Promise.resolve();
-  if(url) { var path=storagePathFromUrl(url); if(path) storageP=sb.storage.from('daf-documents').remove([path]).catch(function(e){console.error(e);}); }
-  storageP.then(function(){ return sb.from('reprises').update({photos:photos}).eq('id',repriseId); })
-  .then(function(){ return loadReprises(); }).then(function(){
-    hideLoader(); openRepriseDetail(repriseId); showToast('Photo supprimée');
-  }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  confirmDelete('Supprimer cette photo ?', function(){
+    var rp=null; for(var i=0;i<APP.reprises.length;i++) if(APP.reprises[i].id===repriseId) rp=APP.reprises[i];
+    if(!rp) return;
+    var photos=(rp.photos||[]).slice();
+    var url=photos[index];
+    photos.splice(index,1);
+    showLoader('Suppression...');
+    var storageP=Promise.resolve();
+    if(url) { var path=storagePathFromUrl(url); if(path) storageP=sb.storage.from('daf-documents').remove([path]).catch(function(e){console.error(e);}); }
+    storageP.then(function(){ return sb.from('reprises').update({photos:photos}).eq('id',repriseId); })
+    .then(function(){ return loadReprises(); }).then(function(){
+      hideLoader(); openRepriseDetail(repriseId); showToast('Photo supprimée');
+    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  });
 }
 
 // Auto-formatage immatriculation AA-123-AA
@@ -4892,18 +4916,19 @@ function downloadRepriseZip(repriseId) {
 }
 
 function deleteReprise(id) {
-  if(!confirm('Supprimer cette reprise ?')) return;
-  showLoader('Suppression...');
-  sb.storage.from('daf-documents').list('reprises/'+id, {limit:1000}).then(function(res){
-    if(res.data && res.data.length>0) {
-      var paths=res.data.map(function(f){return 'reprises/'+id+'/'+f.name;});
-      return sb.storage.from('daf-documents').remove(paths);
-    }
-  }).then(function(){
-    return sb.from('reprises').delete().eq('id',id);
-  }).then(function(){ return loadReprises(); }).then(function(){
-    hideLoader(); closeModal('modalRepriseDetail'); renderRepriseList(); showToast('Reprise supprimée');
-  }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  confirmDelete('Supprimer cette reprise ?\n\nCette action est irréversible.', function(){
+    showLoader('Suppression...');
+    sb.storage.from('daf-documents').list('reprises/'+id, {limit:1000}).then(function(res){
+      if(res.data && res.data.length>0) {
+        var paths=res.data.map(function(f){return 'reprises/'+id+'/'+f.name;});
+        return sb.storage.from('daf-documents').remove(paths);
+      }
+    }).then(function(){
+      return sb.from('reprises').delete().eq('id',id);
+    }).then(function(){ return loadReprises(); }).then(function(){
+      hideLoader(); closeModal('modalRepriseDetail'); renderRepriseList(); showToast('Reprise supprimée');
+    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  });
 }
 
 function genPdfReprise(repriseId) {
@@ -5496,19 +5521,22 @@ function saveVehicle() {
 function deleteVehicle(id) {
   requireAdminPin(function(){
     var resaCount=APP.reservations.filter(function(r){return r.vehicle_id===id;}).length;
-    var msg=resaCount>0?'Ce véhicule a '+resaCount+' réservation(s). Supprimer quand même ?':'Supprimer ce véhicule ?';
-    if(!confirm(msg)) return;
-    showLoader('Suppression...');
-    deleteVehicleFiles(id).then(function(){
-      return sb.from('vehicles').delete().eq('id',id);
-    }).then(function(res){
-      if(res.error) throw res.error;
-      return Promise.all([loadVehicles(),loadReservations()]);
-    }).then(function(){
-      hideLoader();
-      render();
-      showToast('Véhicule supprimé');
-    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+    var msg=resaCount>0
+      ? ('Ce véhicule a '+resaCount+' réservation(s).\nSupprimer quand même ?\n\nCette action est irréversible.')
+      : 'Supprimer ce véhicule ?\n\nCette action est irréversible.';
+    confirmDelete(msg, function(){
+      showLoader('Suppression...');
+      deleteVehicleFiles(id).then(function(){
+        return sb.from('vehicles').delete().eq('id',id);
+      }).then(function(res){
+        if(res.error) throw res.error;
+        return Promise.all([loadVehicles(),loadReservations()]);
+      }).then(function(){
+        hideLoader();
+        render();
+        showToast('Véhicule supprimé');
+      }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+    });
   });
 }
 
@@ -5583,15 +5611,16 @@ function removeSite(name) {
   name=normalizeSiteName(name);
   var sites=getSites().filter(function(s){ return s!==name; });
   if(!sites.length) { showAlert('Il doit rester au moins une concession.'); return; }
-  if(!confirm('Supprimer la concession « '+name+' » ?\nLes agents/véhicules déjà rattachés restent en base.')) return;
-  showLoader('Suppression...');
-  persistSetting('sites', JSON.stringify(sites)).then(function(res){
-    if(res.error) throw res.error;
-    APP.sites=sites;
-    hideLoader();
-    renderSitesAdminList();
-    showToast('Concession supprimée');
-  }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  confirmDelete('Supprimer la concession « '+name+' » ?\n\nLes agents/véhicules déjà rattachés restent en base.', function(){
+    showLoader('Suppression...');
+    persistSetting('sites', JSON.stringify(sites)).then(function(res){
+      if(res.error) throw res.error;
+      APP.sites=sites;
+      hideLoader();
+      renderSitesAdminList();
+      showToast('Concession supprimée');
+    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  });
 }
 
 function renderAdminsAdminList() {
@@ -5707,15 +5736,16 @@ function saveVendor() {
 }
 
 function deleteVendor(id) {
-  if(!confirm('Supprimer cet agent ? Il ne pourra plus se connecter.')) return;
-  showLoader('Suppression...');
-  sb.from('vendors').delete().eq('id',id).then(function(res){
-    if(res.error) throw res.error;
-    return renderVendorPage();
-  }).then(function(){
-    hideLoader();
-    showToast('Agent supprimé');
-  }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  confirmDelete('Supprimer cet agent ?\n\nIl ne pourra plus se connecter.', function(){
+    showLoader('Suppression...');
+    sb.from('vendors').delete().eq('id',id).then(function(res){
+      if(res.error) throw res.error;
+      return renderVendorPage();
+    }).then(function(){
+      hideLoader();
+      showToast('Agent supprimé');
+    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+  });
 }
 
 
@@ -5808,31 +5838,33 @@ function uploadVehicleDoc(vehicleId, vkey, input) {
 
 function deleteVehicleDoc(vehicleId, vkey, index) {
   requireAdminPin(function(){
-    if(!confirm('Supprimer ce fichier ?')) return;
-    var v=getVehicle(vehicleId); if(!v) return;
-    var files=getDocFiles(v, vkey).slice();
-    var fileToDelete=files[index];
-    files.splice(index,1);
-    var update={}; update[vkey]=files;
-    showLoader('Suppression...');
-    // Supprimer le fichier physique du storage
-    var storagePromise=Promise.resolve();
-    if(fileToDelete && fileToDelete.url) {
-      var path=storagePathFromUrl(fileToDelete.url);
-      if(path) storagePromise=sb.storage.from('daf-documents').remove([path]).catch(function(e){console.error('Storage remove error:',e);});
-    }
-    storagePromise.then(function(){
-      return sb.from('vehicles').update(update).eq('id',vehicleId);
-    }).then(function(res){
-      if(res.error) throw res.error;
-      return loadVehicles();
-    }).then(function(){
-      hideLoader();
-      openVehicleDocs(vehicleId);
-      renderVehicleList();
-      showToast('Fichier supprimé');
-    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+    confirmDelete('Supprimer ce fichier ?', function(){ doDeleteVehicleDoc(vehicleId, vkey, index); });
   });
+}
+
+function doDeleteVehicleDoc(vehicleId, vkey, index) {
+  var v=getVehicle(vehicleId); if(!v) return;
+  var files=getDocFiles(v, vkey).slice();
+  var fileToDelete=files[index];
+  files.splice(index,1);
+  var update={}; update[vkey]=files;
+  showLoader('Suppression...');
+  var storagePromise=Promise.resolve();
+  if(fileToDelete && fileToDelete.url) {
+    var path=storagePathFromUrl(fileToDelete.url);
+    if(path) storagePromise=sb.storage.from('daf-documents').remove([path]).catch(function(e){console.error('Storage remove error:',e);});
+  }
+  storagePromise.then(function(){
+    return sb.from('vehicles').update(update).eq('id',vehicleId);
+  }).then(function(res){
+    if(res.error) throw res.error;
+    return loadVehicles();
+  }).then(function(){
+    hideLoader();
+    openVehicleDocs(vehicleId);
+    renderVehicleList();
+    showToast('Fichier supprimé');
+  }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
 }
 
 function downloadVehicleDoc(vehicleId, vkey, index) {
