@@ -699,24 +699,6 @@ input[type="file"] { display: none; }
   </div>
 </div>
 
-<div class="modal-overlay" id="modalVehicleDates">
-  <div class="modal">
-    <div class="modal-handle"></div>
-    <div class="modal-header">
-      <div class="modal-title" id="modalVehicleDatesTitle">Échéances véhicule</div>
-      <button class="modal-close" onclick="closeModal('modalVehicleDates')">✕</button>
-    </div>
-    <div class="modal-body">
-      <p style="font-size:12px;color:var(--gray);margin-bottom:12px" id="vehicleDatesHint">Mise à jour des dates réglementaires (accessible aux agents).</p>
-      <div class="form-group"><label class="form-label">Contrôle technique</label><input type="date" class="form-input" id="agentVehCT"></div>
-      <div class="form-group"><label class="form-label">Chronotachygraphe</label><input type="date" class="form-input" id="agentVehChrono"></div>
-      <div class="form-group"><label class="form-label">Révision</label><input type="date" class="form-input" id="agentVehRevision"></div>
-      <input type="hidden" id="editVehicleDatesId">
-      <button class="btn btn-primary btn-full" onclick="saveVehicleDates()">Enregistrer les échéances</button>
-    </div>
-  </div>
-</div>
-
 <div class="modal-overlay" id="modalVehicleDocs">
   <div class="modal">
     <div class="modal-handle"></div>
@@ -5520,9 +5502,15 @@ function buildVehicleCardHtml(v, today) {
     (showAdBlue?'<div class="vehicle-indicator"><div class="vehicle-indicator-icon">💧</div><div class="vehicle-indicator-value">'+adblueDisplay+'</div><div class="vehicle-indicator-label">AdBlue</div></div>':'')+
     '</div>';
 
-  if(v.date_controle_technique) infoHtml+='<div class="info-row"><span class="info-label">Contrôle technique</span><span class="info-value">'+formatDate(v.date_controle_technique)+'</span></div>';
-  if(v.date_chronotachygraphe) infoHtml+='<div class="info-row"><span class="info-label">Chronotachygraphe</span><span class="info-value">'+formatDate(v.date_chronotachygraphe)+'</span></div>';
-  if(v.date_revision) infoHtml+='<div class="info-row"><span class="info-label">Révision</span><span class="info-value">'+formatDate(v.date_revision)+'</span></div>';
+  var datesHtml='<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--gray-light)">'+
+    '<div style="font-size:12px;font-weight:700;margin-bottom:8px;color:var(--dark)">Échéances</div>'+
+    '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Contrôle technique</label>'+
+    '<input type="date" class="form-input" value="'+(v.date_controle_technique||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_controle_technique\',this.value)"></div>'+
+    '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Chronotachygraphe</label>'+
+    '<input type="date" class="form-input" value="'+(v.date_chronotachygraphe||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_chronotachygraphe\',this.value)"></div>'+
+    '<div class="form-group" style="margin-bottom:0"><label class="form-label">Révision</label>'+
+    '<input type="date" class="form-input" value="'+(v.date_revision||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_revision\',this.value)"></div>'+
+    '</div>';
 
   var atelierHtml='';
   var inAtelier=isVehicleInAtelier(v, today);
@@ -5539,15 +5527,14 @@ function buildVehicleCardHtml(v, today) {
     '<div class="card-header-actions">'+
     '<button class="btn btn-light btn-sm" onclick="openVehicleHistory(\''+v.id+'\')">🕒 Historique</button>'+
     '<button class="btn btn-light btn-sm" onclick="openVehicleDocs(\''+v.id+'\')">📄 Docs</button>'+
-    '<button class="btn btn-light btn-sm" onclick="openVehicleDates(\''+v.id+'\')" title="Échéances">📅</button>'+
     (APP.isAdmin?'<button class="btn btn-light btn-sm" onclick="editVehicle(\''+v.id+'\')">✏️</button>':'')+'</div></div>'+
     '<div class="card-body">'+
     indicatorsHtml+
     infoHtml+
+    datesHtml+
     '<div class="docs-chips" style="margin-top:8px">'+docsHtml+'</div>'+
     atelierHtml+
-    '<button class="btn btn-light btn-sm" style="margin-top:10px;width:100%" onclick="openVehicleDates(\''+v.id+'\')">📅 Modifier CT / Tachy / Révision</button>'+
-    (APP.isAdmin?'<button class="btn btn-danger btn-sm" style="margin-top:8px;width:100%" onclick="deleteVehicle(\''+v.id+'\')">🗑️ Supprimer</button>':'')+
+    (APP.isAdmin?'<button class="btn btn-danger btn-sm" style="margin-top:10px;width:100%" onclick="deleteVehicle(\''+v.id+'\')">🗑️ Supprimer</button>':'')+
     '</div></div>';
 }
 
@@ -5682,42 +5669,30 @@ function editVehicle(id) {
   }); // fin requireAdminPin
 }
 
-function openVehicleDates(id) {
-  var v=getVehicle(id); if(!v) return;
-  document.getElementById('modalVehicleDatesTitle').textContent='Échéances — '+v.immat;
-  document.getElementById('vehicleDatesHint').textContent='CT, chronotachygraphe et révision — modifiables par les agents.';
-  document.getElementById('agentVehCT').value=v.date_controle_technique||'';
-  document.getElementById('agentVehChrono').value=v.date_chronotachygraphe||'';
-  document.getElementById('agentVehRevision').value=v.date_revision||'';
-  document.getElementById('editVehicleDatesId').value=id;
-  openModal('modalVehicleDates');
-}
-
-function saveVehicleDates() {
-  var id=document.getElementById('editVehicleDatesId').value;
-  if(!id) { showAlert('Véhicule introuvable.'); return; }
-  var v=getVehicle(id);
-  if(!v) { showAlert('Véhicule introuvable.'); return; }
-
-  var data={
-    date_controle_technique:document.getElementById('agentVehCT').value||null,
-    date_chronotachygraphe:document.getElementById('agentVehChrono').value||null,
-    date_revision:document.getElementById('agentVehRevision').value||null
+function saveVehicleDateField(vehicleId, field, value) {
+  var allowed={
+    date_controle_technique:true,
+    date_chronotachygraphe:true,
+    date_revision:true
   };
+  if(!allowed[field]) return;
+  if(!getVehicle(vehicleId)) { showAlert('Véhicule introuvable.'); return; }
+
+  var data={};
+  data[field]=value||null;
 
   showLoader('Enregistrement...');
-  sb.from('vehicles').update(data).eq('id',id).then(function(res){
+  sb.from('vehicles').update(data).eq('id',vehicleId).then(function(res){
     if(res.error) throw res.error;
     return loadVehicles();
   }).then(function(){
     hideLoader();
-    closeModal('modalVehicleDates');
     render();
-    showToast('Échéances mises à jour');
+    showToast('Échéance mise à jour');
   }).catch(function(e){
     hideLoader();
     showToast('Erreur: '+(e.message||JSON.stringify(e)));
-    console.error('saveVehicleDates error:',e);
+    console.error('saveVehicleDateField error:',e);
   });
 }
 
@@ -6162,7 +6137,7 @@ function updateStorageBar() {
 // =============================================
 // INIT
 // =============================================
-var overlayIds=['modalNewResa','modalResaDetail','modalVehicle','modalVehicleDates','modalVehicleDocs','modalVehicleHistory','modalArchive','modalSignature','modalVendor','modalNewReprise','modalRepriseDetail'];
+var overlayIds=['modalNewResa','modalResaDetail','modalVehicle','modalVehicleDocs','modalVehicleHistory','modalArchive','modalSignature','modalVendor','modalNewReprise','modalRepriseDetail'];
 for(var oi=0;oi<overlayIds.length;oi++) {
   (function(id){
     document.getElementById(id).addEventListener('click',function(e){if(e.target===this)closeModal(id);});
