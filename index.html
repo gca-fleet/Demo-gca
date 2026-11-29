@@ -13,7 +13,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<link rel="manifest" href="manifest.webmanifest?v=2.2">
+<link rel="manifest" href="manifest.webmanifest?v=2.4">
 <title>GCA Trucks – DAF Fleet</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -565,7 +565,7 @@ input[type="file"] { display: none; }
         <div class="section-title">Agent DAF Trucks & Client</div>
         <div class="form-group" id="resaVendeurStaticWrap"><label class="form-label">Agent DAF Trucks</label><div class="form-input" id="resaVendeurStatic" style="background:var(--gray-light);color:var(--dark);display:flex;align-items:center"></div></div>
         <div class="form-group" id="resaVendeurSelectWrap"><label class="form-label">Agent DAF Trucks</label><select class="form-input" id="resaVendeur"></select></div>
-        <div class="form-group"><label class="form-label">Entreprise cliente</label><input type="text" class="form-input" id="resaEntreprise" placeholder="Nom de l'entreprise"></div>
+        <div class="form-group"><label class="form-label">Entreprise cliente *</label><input type="text" class="form-input" id="resaEntreprise" placeholder="Nom de la société / entreprise" required autocomplete="organization"></div>
         <div class="form-group"><label class="form-label">Note</label><textarea class="form-input" id="resaNote" placeholder="Informations..."></textarea></div>
       </div>
       <input type="hidden" id="editResaId">
@@ -755,7 +755,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.3 · 29/11/2026';
+var APP_VERSION = 'v2.4 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 
 // =============================================
@@ -1317,6 +1317,7 @@ function doLogin() {
   applyAdminVisibility();
   loadAll();
   updateHeaderOffset();
+  setTimeout(promptStorageNotificationsOnce, 600);
 }
 
 function applyAdminVisibility() {
@@ -2109,6 +2110,7 @@ function saveResa() {
   if(!dateStart||!dateEnd) { showAlert('Veuillez renseigner les dates de début et de fin.'); return; }
   if(dateEnd<dateStart) { showAlert('La date de fin doit être postérieure à la date de début.'); return; }
   if(!vendeur) { showAlert('Veuillez sélectionner un agent DAF Trucks.'); return; }
+  if(!entreprise) { showAlert('Veuillez indiquer le nom de la société / entreprise cliente.'); return; }
   if(checkConflict()) { showAlert('Enregistrement impossible : conflit de dates avec une autre réservation existante.', '🚫'); return; }
 
   var warnings=(APP.conflictWarnings||[]).slice();
@@ -6055,10 +6057,82 @@ function downloadVehicleDoc(vehicleId, vkey, index) {
 }
 
 // =============================================
-// STORAGE BAR
+// STORAGE BAR + NOTIFICATIONS
 // =============================================
+var STORAGE_ALERT_PCT = 75;
 var _storageBarBusy=false;
-var _storageBarLastToastPct=-1;
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('./sw.js').catch(function(e) {
+    console.warn('registerServiceWorker:', e);
+  });
+}
+
+function notificationsSupported() {
+  return typeof Notification !== 'undefined';
+}
+
+function ensureStorageNotificationPermission(requestPrompt) {
+  if (!notificationsSupported()) return Promise.resolve(false);
+  if (Notification.permission === 'granted') return Promise.resolve(true);
+  if (Notification.permission === 'denied') return Promise.resolve(false);
+  if (!requestPrompt) return Promise.resolve(false);
+  return Notification.requestPermission().then(function(p) {
+    return p === 'granted';
+  });
+}
+
+function promptStorageNotificationsOnce() {
+  if (!APP.isAdmin) return;
+  if (!notificationsSupported()) return;
+  if (Notification.permission !== 'default') return;
+  if (localStorage.getItem('daf_notif_prompted') === '1') return;
+  localStorage.setItem('daf_notif_prompted', '1');
+  showConfirm(
+    'Activer les notifications pour être alerté lorsque le stockage atteint 75 % ?',
+    {
+      icon: '🔔',
+      cancelLabel: 'PLUS TARD',
+      confirmLabel: 'ACTIVER',
+      danger: false,
+      onConfirm: function() {
+        ensureStorageNotificationPermission(true);
+      }
+    }
+  );
+}
+
+function showStorageFullNotification(pct, usedMB) {
+  if (!APP.isAdmin) return;
+  if (!notificationsSupported() || Notification.permission !== 'granted') return;
+  var title = 'GCA Fleet — Stockage';
+  var body = 'Stockage à ' + Math.round(pct) + ' % — ' + formatStorageMB(usedMB) + ' Mo utilisés sur 1 Go.';
+  var opts = { body: body, icon: './icon-192.png', tag: 'gca-storage-alert', renotify: true };
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.ready.then(function(reg) {
+      if (reg.showNotification) reg.showNotification(title, opts);
+      else try { new Notification(title, opts); } catch (e) {}
+    }).catch(function() {
+      try { new Notification(title, opts); } catch (e) {}
+    });
+  } else {
+    try { new Notification(title, opts); } catch (e) {}
+  }
+}
+
+function maybeAlertStorageThreshold(pct, usedMB) {
+  if (pct < STORAGE_ALERT_PCT) {
+    localStorage.removeItem('daf_storage_notif_bucket');
+    return;
+  }
+  var bucket = Math.floor(pct / 5) * 5;
+  var last = parseInt(localStorage.getItem('daf_storage_notif_bucket') || '0', 10);
+  if (bucket <= last) return;
+  localStorage.setItem('daf_storage_notif_bucket', String(bucket));
+  showToast('⚠️ Stockage à ' + Math.round(pct) + '% — pensez à archiver !');
+  showStorageFullNotification(pct, usedMB);
+}
 
 function formatStorageMB(mb) {
   if(mb<10) return (Math.round(mb*10)/10).toString().replace('.',',');
@@ -6109,14 +6183,11 @@ function updateStorageBar() {
     var fill=document.getElementById('storageBarFill');
     if(fill) {
       fill.style.width=pct+'%';
-      fill.className='storage-bar-fill'+(pct>80?' danger':pct>60?' warning':'');
+      fill.className='storage-bar-fill'+(pct>=STORAGE_ALERT_PCT?' danger':pct>60?' warning':'');
     }
     if(textEl) textEl.textContent=formatStorageMB(usedMB)+' Mo / 1 Go';
     requestAnimationFrame(function(){ requestAnimationFrame(updateHeaderOffset); });
-    if(pct>80 && Math.floor(pct)!==_storageBarLastToastPct) {
-      _storageBarLastToastPct=Math.floor(pct);
-      showToast('⚠️ Stockage à '+Math.round(pct)+'% — pensez à archiver !');
-    }
+    maybeAlertStorageThreshold(pct, usedMB);
   }).catch(function(e){
     console.error('updateStorageBar error:', e);
     if(textEl) textEl.textContent='Stockage indisponible';
@@ -6152,6 +6223,7 @@ if(savedUser && savedSite) {
   loadSettingsForLogin().then(function(){
     loadAll();
     updateHeaderOffset();
+    setTimeout(promptStorageNotificationsOnce, 800);
   });
 } else if(savedUser && !savedSite) {
   // Ancienne session sans site : forcer un nouveau login
@@ -6183,6 +6255,7 @@ window.addEventListener('orientationchange', function(){ setTimeout(updateHeader
     ro.observe(headerEl);
   }
 })();
+registerServiceWorker();
 </script>
 </body>
 </html>
