@@ -856,7 +856,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.30 · 29/11/2026';
+var APP_VERSION = 'v2.31 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1458,17 +1458,15 @@ function populateLoginNameDropdown() {
     var fullName=((v.prenom||'')+' '+(v.nom||'')).trim();
     if(!fullName) continue;
     var vRole=normalizeVendorRole(v.role);
-    var vRoleLabel=vRole==='agent'?'Agent':'Vendeur';
     var vSite=siteOf(v);
-    html+='<option value="'+esc(fullName)+'" data-pin="'+esc(v.pin||'')+'" data-admin="0" data-role="'+vRole+'" data-site="'+esc(vSite)+'">'+esc(fullName)+' ('+vRoleLabel+' · '+esc(vSite)+')</option>';
+    html+='<option value="'+esc(fullName)+'" data-pin="'+esc(v.pin||'')+'" data-admin="0" data-role="'+vRole+'" data-site="'+esc(vSite)+'">'+esc(fullName)+'</option>';
   }
   var admins=getAdmins();
   for(var a=0;a<admins.length;a++) {
     var adm=admins[a];
     var admName=adminDisplayName(adm);
     var admRole=adm.role==='directeur'?'directeur':'admin';
-    var roleLabel=admRole==='directeur'?'Directeur':'Admin';
-    html+='<option value="'+esc(admName)+'" data-pin="'+esc(adm.pin||'')+'" data-admin="1" data-role="'+admRole+'" data-site="">⚙️ '+esc(admName)+' ('+roleLabel+')</option>';
+    html+='<option value="'+esc(admName)+'" data-pin="'+esc(adm.pin||'')+'" data-admin="1" data-role="'+admRole+'" data-site="">'+esc(admName)+'</option>';
   }
   sel.innerHTML=html;
 
@@ -6807,7 +6805,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.30').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.31').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
