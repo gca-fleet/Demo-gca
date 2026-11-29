@@ -830,7 +830,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.17 · 29/11/2026';
+var APP_VERSION = 'v2.18 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -990,8 +990,14 @@ var VEHICLE_GROUPS = [
   'Tracteurs de location',
   'Voitures de courtoisie'
 ];
-var SITE_BANNER_COLORS = ['#003087','#0F766E','#B45309','#BE123C','#1D4ED8','#047857','#C2410C','#0E7490','#1E3A5F','#9F1239'];
-var GROUP_BANNER_COLORS = ['#E8601C','#0369A1','#15803D','#A16207','#B91C1C','#0F766E','#9A3412','#1D4ED8'];
+var SITE_BANNER_COLORS = ['#003087','#0F766E','#B45309','#BE123C','#0369A1','#15803D','#C2410C','#1E3A5F','#A16207','#0E7490'];
+var GROUP_BANNER_BY_NAME = {
+  'Tracteurs de démonstration': '#C2410C',
+  'Tracteurs relais': '#0369A1',
+  'Tracteurs de location': '#15803D',
+  'Voitures de courtoisie': '#A16207'
+};
+var GROUP_BANNER_COLORS = ['#C2410C','#0369A1','#15803D','#A16207','#BE123C','#0F766E','#1E3A5F','#B45309'];
 
 function siteBannerColor(siteName, index) {
   var sites=getSites();
@@ -1000,6 +1006,7 @@ function siteBannerColor(siteName, index) {
   return SITE_BANNER_COLORS[idx % SITE_BANNER_COLORS.length];
 }
 function groupBannerColor(groupName) {
+  if(GROUP_BANNER_BY_NAME[groupName]) return GROUP_BANNER_BY_NAME[groupName];
   var idx=VEHICLE_GROUPS.indexOf(groupName);
   if(idx<0) {
     var h=0;
@@ -1013,7 +1020,7 @@ function tintFromHex(hex, whiteMix) {
   var m=String(hex||'').replace('#','');
   if(m.length===3) m=m[0]+m[0]+m[1]+m[1]+m[2]+m[2];
   if(m.length!==6) return '#F1F5F9';
-  var w=typeof whiteMix==='number'?whiteMix:0.82;
+  var w=typeof whiteMix==='number'?whiteMix:0.62;
   var r=parseInt(m.slice(0,2),16), g=parseInt(m.slice(2,4),16), b=parseInt(m.slice(4,6),16);
   r=Math.round(r+(255-r)*w);
   g=Math.round(g+(255-g)*w);
@@ -5981,7 +5988,7 @@ function renderVehicleList() {
     var siteCollapsed=isVehicleAccordionCollapsed(APP.collapsedSiteGroups, siteName);
     var siteCountLabel=siteVehicles.length+' véhicule'+(siteVehicles.length>1?'s':'');
     var siteColor=siteBannerColor(siteName, sIdx);
-    var siteTint=tintFromHex(siteColor, 0.88);
+    var siteTint=tintFromHex(siteColor, 0.68);
     html+='<div class="veh-site-group'+(siteCollapsed?' collapsed':'')+'">';
     html+='<button type="button" class="veh-site-group-header" style="background:'+siteColor+'" onclick="toggleSiteGroup(decodeURIComponent(\''+encodeURIComponent(siteName)+'\'))">';
     html+=vehSiteIcon();
@@ -6018,7 +6025,7 @@ function renderVehicleList() {
       var collapsed=isVehicleAccordionCollapsed(APP.collapsedVehicleGroups, collapseKey);
       var groupCountLabel=groupVehicles.length+' véhicule'+(groupVehicles.length>1?'s':'');
       var groupColor=groupBannerColor(groupName);
-      var groupTint=tintFromHex(groupColor, 0.84);
+      var groupTint=tintFromHex(groupColor, 0.58);
       html+='<div class="veh-group'+(collapsed?' collapsed':'')+'">';
       html+='<button type="button" class="veh-group-header" style="background:'+groupColor+'" onclick="toggleVehicleGroup(decodeURIComponent(\''+encodeURIComponent(collapseKey)+'\'))">';
       html+='<div class="veh-group-copy"><div class="veh-group-title">'+esc(groupName)+'</div>';
@@ -6650,7 +6657,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.17').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.18').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
