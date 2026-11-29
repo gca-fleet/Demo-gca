@@ -778,7 +778,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.10 · 29/11/2026';
+var APP_VERSION = 'v2.11 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -4400,7 +4400,8 @@ function resaZipFolderNameRetour(r) {
   var veh=getVehicle(r.vehicle_id);
   var immat=sanitizeZipNamePart((veh&&veh.immat)?veh.immat:'veh');
   var client=sanitizeZipNamePart(r.entreprise||'client');
-  return 'gca_daf_retour_'+sanitizeZipNamePart(r.date_end)+'_'+immat+'_'+client;
+  // gca_daf_depart_dateDepart_retour_dateRetour_IMMAT_NOMCLIENT
+  return 'gca_daf_depart_'+sanitizeZipNamePart(r.date_start)+'_retour_'+sanitizeZipNamePart(r.date_end)+'_'+immat+'_'+client;
 }
 
 function downloadCompletedResasZips() {
@@ -6257,7 +6258,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.10').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.11').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
