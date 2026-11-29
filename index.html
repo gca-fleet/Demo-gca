@@ -778,7 +778,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.9 · 29/11/2026';
+var APP_VERSION = 'v2.10 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -3205,7 +3205,7 @@ function addResaToZip(zip, r, folderPrefix, scope) {
     }
   }
 
-  if(veh) {
+  if(veh && (scope==='all'||scope==='depart')) {
     for(var vk=0;vk<VEH_DOCS.length;vk++) {
       var vkey='doc_'+slugify(VEH_DOCS[vk]);
       var vehDocFilesZip=getDocFiles(veh, vkey);
@@ -4385,11 +4385,22 @@ function openArchiveModal() {
   openModal('modalArchive');
 }
 
-function resaZipFolderName(r, index) {
+function sanitizeZipNamePart(s) {
+  return String(s||'').replace(/[^a-zA-Z0-9_\-]/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'') || 'x';
+}
+
+function resaZipFolderNameDepart(r) {
   var veh=getVehicle(r.vehicle_id);
-  var immat=(veh&&veh.immat)?veh.immat:'veh';
-  var idShort=String(r.id||'').replace(/-/g,'').slice(0,8)||String(index+1);
-  return (immat+'_'+r.date_start+'_'+r.date_end+'_'+idShort).replace(/[^a-zA-Z0-9_\-]/g,'_');
+  var immat=sanitizeZipNamePart((veh&&veh.immat)?veh.immat:'veh');
+  var client=sanitizeZipNamePart(r.entreprise||'client');
+  return 'gca_daf_depart_'+sanitizeZipNamePart(r.date_start)+'_'+immat+'_'+client;
+}
+
+function resaZipFolderNameRetour(r) {
+  var veh=getVehicle(r.vehicle_id);
+  var immat=sanitizeZipNamePart((veh&&veh.immat)?veh.immat:'veh');
+  var client=sanitizeZipNamePart(r.entreprise||'client');
+  return 'gca_daf_retour_'+sanitizeZipNamePart(r.date_end)+'_'+immat+'_'+client;
 }
 
 function downloadCompletedResasZips() {
@@ -4398,6 +4409,7 @@ function downloadCompletedResasZips() {
   showConfirm(
     '📦 Confirmation — Téléchargement\n\n'+
     'Télécharger '+list.length+' prêt(s) TERMINÉ(S) en un seul ZIP ?\n\n'+
+    'Chaque prêt crée 2 dossiers (départ + retour).\n'+
     'Les prêts en cours et les départs futurs ne sont pas inclus.',
     {
       icon:'📦',
@@ -4427,6 +4439,7 @@ function delayMs(ms) {
 
 function runDownloadCompletedResasZips(list) {
   var stamp=toDateStr(new Date())+'_'+Date.now();
+  var sentZipCount=0;
 
   function buildAndDownloadZip(resaList, progressLabel, filename) {
     var zip=new JSZip();
@@ -4435,7 +4448,9 @@ function runDownloadCompletedResasZips(list) {
       (function(r, idx){
         addChain=addChain.then(function(){
           showLoader(progressLabel+' — prêt '+(idx+1)+'/'+resaList.length+'...');
-          return addResaToZip(zip, r, resaZipFolderName(r, idx), 'all');
+          return addResaToZip(zip, r, resaZipFolderNameDepart(r), 'depart').then(function(){
+            return addResaToZip(zip, r, resaZipFolderNameRetour(r), 'retour');
+          });
         });
       })(resaList[j], j);
     }
@@ -4444,48 +4459,38 @@ function runDownloadCompletedResasZips(list) {
       return zip.generateAsync({type:'blob'});
     }).then(function(content){
       triggerBlobDownload(content, filename);
+      sentZipCount++;
       return delayMs(700);
     });
   }
 
-  function downloadBatchesOfFour(resaList) {
-    var MAX_RESA_PER_ZIP=4;
-    var batches=[];
-    for(var i=0;i<resaList.length;i+=MAX_RESA_PER_ZIP) batches.push(resaList.slice(i, i+MAX_RESA_PER_ZIP));
-    var chain=Promise.resolve();
-    for(var b=0;b<batches.length;b++) {
-      (function(batch, batchIdx){
-        chain=chain.then(function(){
-          var label='ZIP '+(batchIdx+1)+'/'+batches.length;
-          var filename='prets_termines_'+stamp+'_'+(batchIdx+1)+'sur'+batches.length+'.zip';
-          return buildAndDownloadZip(batch, label, filename);
-        });
-      })(batches[b], b);
-    }
-    return chain.then(function(){ return batches.length; });
+  function downloadAdaptive(resaList, groupLabel) {
+    var label=groupLabel==='1'?'ZIP':'ZIP '+groupLabel;
+    var filename=groupLabel==='1'
+      ? 'prets_termines_'+stamp+'.zip'
+      : 'prets_termines_'+stamp+'_'+groupLabel+'.zip';
+    return buildAndDownloadZip(resaList, label, filename).catch(function(e){
+      if(resaList.length===1) {
+        throw new Error('Le ZIP du prêt '+(resaList[0].id||'')+' est trop volumineux. Réduisez le nombre de photos/documents puis réessayez.');
+      }
+      console.warn('ZIP too heavy, adaptive half-split:', e);
+      showToast('ZIP trop lourd — découpage adaptatif...');
+      var mid=Math.ceil(resaList.length/2);
+      return downloadAdaptive(resaList.slice(0, mid), groupLabel+'a').then(function(){
+        return downloadAdaptive(resaList.slice(mid), groupLabel+'b');
+      });
+    });
   }
 
   showLoader('Préparation ZIP...');
-  buildAndDownloadZip(list, 'ZIP', 'prets_termines_'+stamp+'.zip').then(function(){
+  downloadAdaptive(list, '1').then(function(){
     hideLoader();
     showAlert(
-      'ZIP téléchargé (1 fichier).\n\n'+
-      'Déposez-le dans Drive « GCA Fleet Archives », puis confirmez l’archivage dans l’app.\n\n'+
+      'ZIP téléchargé'+(sentZipCount>1?'s':'')+' ('+sentZipCount+').\n\n'+
+      'Déposez-'+(sentZipCount>1?'les':'le')+' dans Drive « GCA Fleet Archives », puis confirmez l’archivage dans l’app.\n\n'+
       'Les détails restent dans l’app jusqu’à confirmation.',
       '📦'
     );
-  }).catch(function(singleErr){
-    console.warn('Single ZIP failed, falling back to batches of 4:', singleErr);
-    showToast('Mémoire insuffisante — découpage en lots de 4...');
-    return downloadBatchesOfFour(list).then(function(n){
-      hideLoader();
-      showAlert(
-        'ZIP téléchargé'+(n>1?'s':'')+' ('+n+', lots de 4).\n\n'+
-        'Déposez-les dans Drive « GCA Fleet Archives », puis confirmez l’archivage dans l’app.\n\n'+
-        'Les détails restent dans l’app jusqu’à confirmation.',
-        '📦'
-      );
-    });
   }).catch(function(e){
     hideLoader();
     showToast('Erreur ZIP: '+(e.message||''));
@@ -6252,7 +6257,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.9').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.10').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
