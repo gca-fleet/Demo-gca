@@ -4657,41 +4657,61 @@ function runArchiveCompletedToGoogleDrive(list) {
   for(var i=0;i<list.length;i+=MAX_RESA_PER_ZIP) batches.push(list.slice(i, i+MAX_RESA_PER_ZIP));
   var chain=Promise.resolve();
   var sentZipCount=0;
+  function isTooLargeUploadError(err) {
+    var msg=((err&&err.message)?err.message:String(err||'')).toLowerCase();
+    return msg.indexOf('exceeded the maximum')!==-1 || msg.indexOf('too large')!==-1 || msg.indexOf('entity too large')!==-1;
+  }
+  function uploadBatchAdaptive(batch, batchIdx, groupLabel) {
+    var zip=new JSZip();
+    var addChain=Promise.resolve();
+    for(var j=0;j<batch.length;j++) {
+      (function(r, idxInBatch){
+        addChain=addChain.then(function(){
+          showLoader('Préparation ZIP '+(batchIdx+1)+'/'+batches.length+' — prêt '+(idxInBatch+1)+'/'+batch.length+'...');
+          return addResaToZip(zip, r, resaZipFolderName(r, idxInBatch), 'all');
+        });
+      })(batch[j], j);
+    }
+    var stamp=toDateStr(new Date())+'_'+Date.now()+'_'+(batchIdx+1)+'_'+groupLabel.replace(/[^a-zA-Z0-9_-]/g,'_');
+    var filename='prets_termines_'+stamp+'.zip';
+    var storagePath=DRIVE_OUTBOX_PREFIX+'/'+filename;
+    var resaIds=batch.map(function(r){return r.id;});
+    return addChain.then(function(){
+      showLoader('Compression et envoi ZIP '+(batchIdx+1)+'/'+batches.length+'...');
+      return zip.generateAsync({type:'blob'});
+    }).then(function(blob){
+      return sb.storage.from('daf-documents').upload(storagePath, blob, {upsert:true, contentType:'application/zip'});
+    }).then(function(up){
+      if(up.error) throw up.error;
+      return sb.from('drive_outbox').insert({
+        filename:filename,
+        storage_path:storagePath,
+        resa_count:batch.length,
+        resa_ids:resaIds,
+        status:'pending'
+      });
+    }).then(function(ins){
+      if(ins.error) throw ins.error;
+      sentZipCount++;
+    }).catch(function(e){
+      if(isTooLargeUploadError(e)) {
+        if(batch.length===1) {
+          throw new Error('Le ZIP du prêt '+batch[0].id+' est trop volumineux. Réduisez le nombre de photos/documents puis réessayez.');
+        }
+        var mid=Math.ceil(batch.length/2);
+        var left=batch.slice(0, mid);
+        var right=batch.slice(mid);
+        return uploadBatchAdaptive(left, batchIdx, groupLabel+'a').then(function(){
+          return uploadBatchAdaptive(right, batchIdx, groupLabel+'b');
+        });
+      }
+      throw e;
+    });
+  }
   for(var b=0;b<batches.length;b++) {
     (function(batch, batchIdx){
       chain=chain.then(function(){
-        var zip=new JSZip();
-        var addChain=Promise.resolve();
-        for(var j=0;j<batch.length;j++) {
-          (function(r, idxInBatch){
-            addChain=addChain.then(function(){
-              showLoader('Préparation ZIP '+(batchIdx+1)+'/'+batches.length+' — prêt '+(idxInBatch+1)+'/'+batch.length+'...');
-              return addResaToZip(zip, r, resaZipFolderName(r, idxInBatch), 'all');
-            });
-          })(batch[j], j);
-        }
-        var stamp=toDateStr(new Date())+'_'+Date.now()+'_'+(batchIdx+1);
-        var filename='prets_termines_'+stamp+'.zip';
-        var storagePath=DRIVE_OUTBOX_PREFIX+'/'+filename;
-        var resaIds=batch.map(function(r){return r.id;});
-        return addChain.then(function(){
-          showLoader('Compression et envoi ZIP '+(batchIdx+1)+'/'+batches.length+'...');
-          return zip.generateAsync({type:'blob'});
-        }).then(function(blob){
-          return sb.storage.from('daf-documents').upload(storagePath, blob, {upsert:true, contentType:'application/zip'});
-        }).then(function(up){
-          if(up.error) throw up.error;
-          return sb.from('drive_outbox').insert({
-            filename:filename,
-            storage_path:storagePath,
-            resa_count:batch.length,
-            resa_ids:resaIds,
-            status:'pending'
-          });
-        }).then(function(ins){
-          if(ins.error) throw ins.error;
-          sentZipCount++;
-        });
+        return uploadBatchAdaptive(batch, batchIdx, String(batchIdx+1));
       });
     })(batches[b], b);
   }
