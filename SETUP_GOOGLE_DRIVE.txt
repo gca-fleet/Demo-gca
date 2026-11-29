@@ -10,8 +10,8 @@ et le workflow GitHub « Drive Sync Outbox ».
 1) Compte Google et dossier Drive
 --------------------------------------------------------------------------------
 
-• Créez ou utilisez le compte gca-fleet@gmail.com (ou l’équipe qui gère la flotte).
-• Dans Google Drive, créez un dossier nommé exactement :
+• Utilisez le compte existant : demo.gcamarseille@gmail.com
+• Dans Google Drive (connecté avec ce compte), créez un dossier nommé exactement :
     GCA Fleet Archives
 • Ouvrez ce dossier dans le navigateur. L’URL ressemble à :
     https://drive.google.com/drive/folders/XXXXXXXXXXXXXXXXXXXXXXXX
