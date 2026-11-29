@@ -334,11 +334,8 @@ input[type="file"] { display: none; }
     <div class="version-badge" id="loginVersionBadge">Démo Fleet</div>
   </div>
   <div class="login-form">
-    <select class="login-input" id="loginSite" style="-webkit-appearance:none;appearance:none;margin-bottom:10px" onchange="onLoginSiteChange()">
-      <option value="">Chargement...</option>
-    </select>
     <select class="login-input" id="loginName" style="-webkit-appearance:none;appearance:none">
-      <option value="">— Choisissez d'abord la concession —</option>
+      <option value="">Chargement...</option>
     </select>
     <input class="login-input login-pin" type="password" inputmode="numeric" id="loginPin" placeholder="Code PIN" maxlength="6" style="margin-top:10px">
     <div class="login-error" id="loginError">Code PIN incorrect</div>
@@ -375,8 +372,8 @@ input[type="file"] { display: none; }
   <div style="display:grid;gap:8px;margin-bottom:12px">
     <div class="form-group" style="margin-bottom:0">
       <select class="form-input" id="planningSiteFilter" onchange="setPlanningFilters()">
-        <option value="current">Concession connectée</option>
         <option value="all">Toutes les concessions</option>
+        <option value="current">Concession connectée</option>
       </select>
     </div>
     <div class="form-group" style="margin-bottom:0">
@@ -443,8 +440,8 @@ input[type="file"] { display: none; }
   <div style="display:grid;gap:8px;margin-bottom:12px">
     <div class="form-group" style="margin-bottom:0">
       <select class="form-input" id="vehicleSiteFilter" onchange="setVehicleSiteFilter(this.value)">
-        <option value="current">Concession connectée</option>
         <option value="all">Toutes les concessions</option>
+        <option value="current">Concession connectée</option>
       </select>
     </div>
     <div class="form-group" style="margin-bottom:0">
@@ -848,7 +845,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.23 · 29/11/2026';
+var APP_VERSION = 'v2.24 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -984,7 +981,12 @@ function isValidAdminPin(pin) {
 }
 function updateHeaderSite() {
   var el=document.getElementById('headerSiteText');
-  if(el) el.textContent=APP.site||DEFAULT_SITE;
+  if(!el) return;
+  if(APP.isAdmin && resolveSiteFilterValue(APP.planningSiteFilter)==='all' && resolveSiteFilterValue(APP.vehicleSiteFilter)==='all') {
+    el.textContent='Toutes les concessions';
+  } else {
+    el.textContent=APP.site||DEFAULT_SITE;
+  }
 }
 function fillSiteSelect(sel, selected) {
   if(!sel) return;
@@ -1405,46 +1407,32 @@ function loadVendorsForLogin() {
     var res=results[0];
     if(res.error) throw res.error;
     APP.vendors = (res.data||[]).map(function(v){ return Object.assign({}, v, {site:siteOf(v)}); });
-    populateLoginSiteDropdown();
+    populateLoginNameDropdown();
   }).catch(function(e){
     console.error('loadVendorsForLogin error:',e);
     APP.vendors = APP.vendors || [];
-    populateLoginSiteDropdown();
+    populateLoginNameDropdown();
   });
 }
 
-function populateLoginSiteDropdown() {
-  var siteSel=document.getElementById('loginSite');
-  var sites=getSites();
-  var html='<option value="">— Choisissez la concession —</option>';
-  for(var i=0;i<sites.length;i++) {
-    html+='<option value="'+esc(sites[i])+'">'+esc(sites[i])+'</option>';
-  }
-  siteSel.innerHTML=html;
-
-  var savedSite=localStorage.getItem('daf_site') || DEFAULT_SITE;
-  if(sites.indexOf(normalizeSiteName(savedSite))>=0) {
-    siteSel.value=normalizeSiteName(savedSite);
-  }
-  onLoginSiteChange();
-}
-
-function onLoginSiteChange() {
-  var siteSel=document.getElementById('loginSite');
-  var site=siteSel ? siteSel.value : '';
+function populateLoginNameDropdown() {
   var sel=document.getElementById('loginName');
-  if(!site) {
-    sel.innerHTML='<option value="">— Choisissez d\'abord la concession —</option>';
-    return;
-  }
+  if(!sel) return;
   var html='<option value="">— Sélectionnez votre nom —</option>';
-  var siteVendors=vendorsForSite(site);
-  for(var i=0;i<siteVendors.length;i++) {
-    var v=siteVendors[i];
+  var vendors=(APP.vendors||[]).slice().sort(function(a,b){
+    var pa=String(a.prenom||'').toLowerCase();
+    var pb=String(b.prenom||'').toLowerCase();
+    if(pa!==pb) return pa.localeCompare(pb,'fr');
+    return String(a.nom||'').toLowerCase().localeCompare(String(b.nom||'').toLowerCase(),'fr');
+  });
+  for(var i=0;i<vendors.length;i++) {
+    var v=vendors[i];
     var fullName=((v.prenom||'')+' '+(v.nom||'')).trim();
+    if(!fullName) continue;
     var vRole=normalizeVendorRole(v.role);
     var vRoleLabel=vRole==='agent'?'Agent':'Vendeur';
-    html+='<option value="'+esc(fullName)+'" data-pin="'+esc(v.pin||'')+'" data-admin="0" data-role="'+vRole+'">'+esc(fullName)+' ('+vRoleLabel+')</option>';
+    var vSite=siteOf(v);
+    html+='<option value="'+esc(fullName)+'" data-pin="'+esc(v.pin||'')+'" data-admin="0" data-role="'+vRole+'" data-site="'+esc(vSite)+'">'+esc(fullName)+' ('+vRoleLabel+' · '+esc(vSite)+')</option>';
   }
   var admins=getAdmins();
   for(var a=0;a<admins.length;a++) {
@@ -1452,7 +1440,7 @@ function onLoginSiteChange() {
     var admName=adminDisplayName(adm);
     var admRole=adm.role==='directeur'?'directeur':'admin';
     var roleLabel=admRole==='directeur'?'Directeur':'Admin';
-    html+='<option value="'+esc(admName)+'" data-pin="'+esc(adm.pin||'')+'" data-admin="1" data-role="'+admRole+'">⚙️ '+esc(admName)+' ('+roleLabel+')</option>';
+    html+='<option value="'+esc(admName)+'" data-pin="'+esc(adm.pin||'')+'" data-admin="1" data-role="'+admRole+'" data-site="">⚙️ '+esc(admName)+' ('+roleLabel+')</option>';
   }
   sel.innerHTML=html;
 
@@ -1497,12 +1485,9 @@ function populateResaVendeurSelect(selectedValue) {
 }
 
 function doLogin() {
-  var siteSel=document.getElementById('loginSite');
-  var site=siteSel ? siteSel.value : '';
   var sel=document.getElementById('loginName');
   var name = sel.value;
   var pin = document.getElementById('loginPin').value.trim();
-  if(!site) { showToast('Sélectionnez la concession'); return; }
   if(!name) { showToast('Sélectionnez votre nom'); return; }
 
   var opt=sel.options[sel.selectedIndex];
@@ -1521,9 +1506,10 @@ function doLogin() {
   APP.user = name;
   APP.role = role;
   APP.isAdmin = isAdmin;
-  APP.site = normalizeSiteName(site);
-  APP.planningSiteFilter = 'current';
-  APP.vehicleSiteFilter = 'current';
+  var optSite=opt.getAttribute('data-site')||'';
+  APP.site = isAdmin ? DEFAULT_SITE : (normalizeSiteName(optSite)||DEFAULT_SITE);
+  APP.planningSiteFilter = isAdmin ? 'all' : 'current';
+  APP.vehicleSiteFilter = isAdmin ? 'all' : 'current';
   localStorage.setItem('daf_user', name);
   localStorage.setItem('daf_is_admin', isAdmin?'1':'0');
   localStorage.setItem('daf_role', role);
@@ -1575,7 +1561,7 @@ function logout() {
       localStorage.removeItem('daf_user');
       localStorage.removeItem('daf_is_admin');
       localStorage.removeItem('daf_role');
-      // On conserve daf_site pour pré-sélectionner la concession
+      localStorage.removeItem('daf_site');
       location.reload();
     }
   });
@@ -2022,44 +2008,53 @@ function syncPlanningSiteFilterControl() {
   var siteEl=document.getElementById('planningSiteFilter');
   if(!siteEl) return;
   var sites=getSites();
-  var html='<option value="current">Concession connectée</option>';
+  var html='';
   if(APP.isAdmin) {
-    html+='<option value="all">Toutes les concessions</option>';
+    html='<option value="all">Toutes les concessions</option>'+
+         '<option value="current">Concession connectée</option>';
     for(var i=0;i<sites.length;i++) {
       html+='<option value="'+esc(sites[i])+'">'+esc(sites[i])+'</option>';
     }
+  } else {
+    html='<option value="current">Concession connectée</option>';
   }
   siteEl.innerHTML=html;
   siteEl.disabled=!APP.isAdmin;
   var cur=resolveSiteFilterValue(APP.planningSiteFilter);
   if(!APP.isAdmin) cur='current';
-  else if(cur!=='current' && cur!=='all' && sites.indexOf(normalizeSiteName(cur))<0) cur='current';
+  else if(cur!=='current' && cur!=='all' && sites.indexOf(normalizeSiteName(cur))<0) cur='all';
   APP.planningSiteFilter=cur;
   siteEl.value=cur;
+  updateHeaderSite();
 }
 
 function syncVehicleSiteFilterControl() {
   var siteEl=document.getElementById('vehicleSiteFilter');
   if(!siteEl) return;
   var sites=getSites();
-  var html='<option value="current">Concession connectée</option>';
+  var html='';
   if(APP.isAdmin) {
-    html+='<option value="all">Toutes les concessions</option>';
+    html='<option value="all">Toutes les concessions</option>'+
+         '<option value="current">Concession connectée</option>';
     for(var i=0;i<sites.length;i++) {
       html+='<option value="'+esc(sites[i])+'">'+esc(sites[i])+'</option>';
     }
+  } else {
+    html='<option value="current">Concession connectée</option>';
   }
   siteEl.innerHTML=html;
   siteEl.disabled=!APP.isAdmin;
   var cur=resolveSiteFilterValue(APP.vehicleSiteFilter);
   if(!APP.isAdmin) cur='current';
-  else if(cur!=='current' && cur!=='all' && sites.indexOf(normalizeSiteName(cur))<0) cur='current';
+  else if(cur!=='current' && cur!=='all' && sites.indexOf(normalizeSiteName(cur))<0) cur='all';
   APP.vehicleSiteFilter=cur;
   siteEl.value=cur;
+  updateHeaderSite();
 }
 
 function setVehicleSiteFilter(val) {
   APP.vehicleSiteFilter=resolveSiteFilterValue(val);
+  updateHeaderSite();
   renderVehicleList();
 }
 
@@ -2110,6 +2105,7 @@ function setPlanningFilters() {
   APP.planningSiteFilter=resolveSiteFilterValue(siteEl?siteEl.value:'current');
   APP.planningGroupFilter=groupEl?groupEl.value:'all';
   APP.planningUserFilter=userEl?userEl.value:'all';
+  updateHeaderSite();
   renderPlanning();
 }
 
@@ -6697,7 +6693,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.23').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.24').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
@@ -6963,7 +6959,7 @@ for(var oi=0;oi<overlayIds.length;oi++) {
 
 var savedUser=localStorage.getItem('daf_user');
 var savedSite=localStorage.getItem('daf_site');
-if(savedUser && savedSite) {
+if(savedUser) {
   APP.user=savedUser;
   var savedRole=localStorage.getItem('daf_role');
   if(!savedRole) {
@@ -6975,8 +6971,8 @@ if(savedUser && savedSite) {
   APP.role=savedRole;
   APP.isAdmin=APP.role==='admin' || APP.role==='directeur';
   APP.site=normalizeSiteName(savedSite)||DEFAULT_SITE;
-  APP.planningSiteFilter='current';
-  APP.vehicleSiteFilter='current';
+  APP.planningSiteFilter=APP.isAdmin?'all':'current';
+  APP.vehicleSiteFilter=APP.isAdmin?'all':'current';
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('appHeader').style.display='block';
   document.getElementById('bottomNav').style.display='flex';
@@ -6992,11 +6988,6 @@ if(savedUser && savedSite) {
     updateHeaderOffset();
     setTimeout(promptStorageNotificationsOnce, 800);
   });
-} else if(savedUser && !savedSite) {
-  // Ancienne session sans site : forcer un nouveau login
-  localStorage.removeItem('daf_user');
-  localStorage.removeItem('daf_is_admin');
-  localStorage.removeItem('daf_role');
 }
 
 // =============================================
