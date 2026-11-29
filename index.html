@@ -148,7 +148,7 @@ input, select, textarea { font-size: 16px !important; }
 .date-filter-chip.show { display:flex; }
 .veh-accordion { display:flex; flex-direction:column; gap:14px; }
 .veh-site-group { background:white; border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; border:1px solid var(--gray-light); }
-.veh-site-group-header { display:flex; align-items:center; gap:12px; width:100%; padding:14px 16px; background:linear-gradient(135deg,#003087 0%,#0047AB 100%); border:none; cursor:pointer; font:inherit; color:white; text-align:left; }
+.veh-site-group-header { display:flex; align-items:center; gap:12px; width:100%; padding:14px 16px; background:#003087; border:none; cursor:pointer; font:inherit; color:white; text-align:left; }
 .veh-site-group-header:active { opacity:0.92; }
 .veh-site-group-icon { display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:10px; background:rgba(255,255,255,0.18); flex-shrink:0; }
 .veh-site-group-icon svg { width:20px; height:20px; stroke:white; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -158,23 +158,21 @@ input, select, textarea { font-size: 16px !important; }
 .veh-site-group-body { padding:12px; background:#F5F7FB; display:flex; flex-direction:column; gap:10px; }
 .veh-site-group.collapsed .veh-site-group-body { display:none; }
 .veh-group { background:white; border-radius:10px; border:1px solid var(--gray-light); overflow:hidden; box-shadow:0 1px 4px rgba(0,48,135,0.06); }
-.veh-group-header { display:flex; align-items:center; gap:10px; width:100%; padding:11px 12px 11px 14px; background:white; border:none; border-left:3px solid #E8601C; cursor:pointer; font:inherit; color:var(--dark); text-align:left; }
-.veh-group-header:active { background:var(--light); }
+.veh-group-header { display:flex; align-items:center; gap:10px; width:100%; padding:11px 12px; background:#E8601C; border:none; cursor:pointer; font:inherit; color:white; text-align:left; }
+.veh-group-header:active { opacity:0.92; }
 .veh-group-copy { flex:1; min-width:0; }
-.veh-group-title { font-size:13px; font-weight:700; color:var(--dark); }
-.veh-group-meta { font-size:11px; color:var(--gray); margin-top:2px; }
-.veh-group-body { padding:10px; background:#FAFBFD; display:flex; flex-direction:column; gap:10px; }
+.veh-group-title { font-size:13px; font-weight:700; color:white; }
+.veh-group-meta { font-size:11px; color:rgba(255,255,255,0.8); margin-top:2px; }
+.veh-group-body { padding:10px; background:#FFFFFF; display:flex; flex-direction:column; gap:10px; }
 .veh-group.collapsed .veh-group-body { display:none; }
 .veh-group-body > .card { margin-bottom:0; }
 .veh-count-pill { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:24px; padding:0 8px; border-radius:999px; font-size:11px; font-weight:800; flex-shrink:0; }
-.veh-site-group-header .veh-count-pill { background:rgba(255,255,255,0.22); color:white; }
-.veh-group-header .veh-count-pill { background:#FFF0E8; color:#E8601C; }
+.veh-site-group-header .veh-count-pill,
+.veh-group-header .veh-count-pill { background:rgba(255,255,255,0.22); color:white; }
 .veh-chevron { display:flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; flex-shrink:0; transition:transform 0.22s ease; }
-.veh-site-group-header .veh-chevron { background:rgba(255,255,255,0.16); }
-.veh-group-header .veh-chevron { background:#F0F4FA; }
+.veh-site-group-header .veh-chevron,
+.veh-group-header .veh-chevron { background:rgba(255,255,255,0.16); color:white; }
 .veh-chevron svg { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
-.veh-site-group-header .veh-chevron { color:white; }
-.veh-group-header .veh-chevron { color:#003087; }
 .veh-site-group.collapsed .veh-chevron,
 .veh-group.collapsed .veh-chevron { transform:rotate(-90deg); }
 
@@ -832,7 +830,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.15 · 29/11/2026';
+var APP_VERSION = 'v2.16 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -992,6 +990,25 @@ var VEHICLE_GROUPS = [
   'Tracteurs de location',
   'Voitures de courtoisie'
 ];
+var SITE_BANNER_COLORS = ['#003087','#0F766E','#B45309','#BE123C','#1D4ED8','#047857','#C2410C','#0E7490','#1E3A5F','#9F1239'];
+var GROUP_BANNER_COLORS = ['#E8601C','#0369A1','#15803D','#A16207','#B91C1C','#0F766E','#9A3412','#1D4ED8'];
+
+function siteBannerColor(siteName, index) {
+  var sites=getSites();
+  var idx=sites.indexOf(normalizeSiteName(siteName));
+  if(idx<0) idx=(typeof index==='number' && index>=0)?index:0;
+  return SITE_BANNER_COLORS[idx % SITE_BANNER_COLORS.length];
+}
+function groupBannerColor(groupName) {
+  var idx=VEHICLE_GROUPS.indexOf(groupName);
+  if(idx<0) {
+    var h=0;
+    var s=String(groupName||'');
+    for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0;
+    idx=h;
+  }
+  return GROUP_BANNER_COLORS[idx % GROUP_BANNER_COLORS.length];
+}
 
 function getVehicleGroup(v) {
   if(v && v.groupe && VEHICLE_GROUPS.indexOf(v.groupe)>=0) return v.groupe;
@@ -1868,7 +1885,10 @@ function showPage(id, btn) {
   if(btn) btn.classList.add('active');
   if(id==='planning') renderPlanning();
   if(id==='documents') renderDocsList();
-  if(id==='vehicules') renderVehicleList();
+  if(id==='vehicules') {
+    collapseAllVehicleAccordions();
+    renderVehicleList();
+  }
   if(id==='vendors') renderVendorPage();
   if(id==='reprises') renderRepriseList();
 }
@@ -5804,20 +5824,32 @@ function genPdfReprise(repriseId) {
 // =============================================
 // VÉHICULES
 // =============================================
+function isVehicleAccordionCollapsed(map, key) {
+  if(!map) return true;
+  return map[key]!==false; // undefined = collapsed
+}
+function collapseAllVehicleAccordions() {
+  APP.collapsedSiteGroups={};
+  APP.collapsedVehicleGroups={};
+}
+
 function filterVehicles(group) {
   APP.vehicleGroupFilter=group||'all';
+  collapseAllVehicleAccordions();
   renderVehicleList();
 }
 
 function toggleSiteGroup(siteName) {
   if(!APP.collapsedSiteGroups) APP.collapsedSiteGroups={};
-  APP.collapsedSiteGroups[siteName]=!APP.collapsedSiteGroups[siteName];
+  var cur=isVehicleAccordionCollapsed(APP.collapsedSiteGroups, siteName);
+  APP.collapsedSiteGroups[siteName]=!cur;
   renderVehicleList();
 }
 
 function toggleVehicleGroup(groupKey) {
   if(!APP.collapsedVehicleGroups) APP.collapsedVehicleGroups={};
-  APP.collapsedVehicleGroups[groupKey]=!APP.collapsedVehicleGroups[groupKey];
+  var cur=isVehicleAccordionCollapsed(APP.collapsedVehicleGroups, groupKey);
+  APP.collapsedVehicleGroups[groupKey]=!cur;
   renderVehicleList();
 }
 
@@ -5935,10 +5967,10 @@ function renderVehicleList() {
     var siteName=sitesToShow[sIdx];
     var siteVehicles=bySite[siteName]||[];
     if(!siteVehicles.length) continue;
-    var siteCollapsed=!!APP.collapsedSiteGroups[siteName];
+    var siteCollapsed=isVehicleAccordionCollapsed(APP.collapsedSiteGroups, siteName);
     var siteCountLabel=siteVehicles.length+' véhicule'+(siteVehicles.length>1?'s':'');
     html+='<div class="veh-site-group'+(siteCollapsed?' collapsed':'')+'">';
-    html+='<button type="button" class="veh-site-group-header" onclick="toggleSiteGroup(decodeURIComponent(\''+encodeURIComponent(siteName)+'\'))">';
+    html+='<button type="button" class="veh-site-group-header" style="background:'+siteBannerColor(siteName, sIdx)+'" onclick="toggleSiteGroup(decodeURIComponent(\''+encodeURIComponent(siteName)+'\'))">';
     html+=vehSiteIcon();
     html+='<div class="veh-site-group-copy"><div class="veh-site-group-title">'+esc(siteName)+'</div>';
     html+='<div class="veh-site-group-sub">Concession · '+siteCountLabel+'</div></div>';
@@ -5970,10 +6002,10 @@ function renderVehicleList() {
       var groupVehicles=byGroup[groupName]||[];
       if(!groupVehicles.length) continue;
       var collapseKey=siteName+'||'+groupName;
-      var collapsed=!!APP.collapsedVehicleGroups[collapseKey];
+      var collapsed=isVehicleAccordionCollapsed(APP.collapsedVehicleGroups, collapseKey);
       var groupCountLabel=groupVehicles.length+' véhicule'+(groupVehicles.length>1?'s':'');
       html+='<div class="veh-group'+(collapsed?' collapsed':'')+'">';
-      html+='<button type="button" class="veh-group-header" onclick="toggleVehicleGroup(decodeURIComponent(\''+encodeURIComponent(collapseKey)+'\'))">';
+      html+='<button type="button" class="veh-group-header" style="background:'+groupBannerColor(groupName)+'" onclick="toggleVehicleGroup(decodeURIComponent(\''+encodeURIComponent(collapseKey)+'\'))">';
       html+='<div class="veh-group-copy"><div class="veh-group-title">'+esc(groupName)+'</div>';
       html+='<div class="veh-group-meta">'+groupCountLabel+'</div></div>';
       html+='<span class="veh-count-pill">'+groupVehicles.length+'</span>';
@@ -6603,7 +6635,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.15').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.16').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
