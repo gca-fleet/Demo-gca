@@ -47,6 +47,8 @@ Les secrets Supabase existants restent utilisés :
 
 • Ouvrez Supabase → SQL Editor.
 • Exécutez le fichier SETUP_GOOGLE_DRIVE.sql du dépôt.
+• Exécutez aussi SETUP_ARCHIVE_TRACES.sql (colonnes archived / resa_ids /
+  confirmed_at — voir SETUP_ARCHIVE_TRACES.txt).
 • (Optionnel) Pour afficher un lien dans l’app Administration :
     UPDATE app_settings
     SET value = 'https://drive.google.com/drive/folders/VOTRE_FOLDER_ID'
@@ -56,11 +58,15 @@ Les secrets Supabase existants restent utilisés :
 5) Test
 --------------------------------------------------------------------------------
 
-• Dans l’app : Administration → Nettoyage (ou modal d’archivage) →
-  « Archiver sur Google Drive » pour un lot de prêts terminés.
-• Vérifiez dans Supabase (table drive_outbox) une ligne status = pending.
+• Dans l’app : Administration → Nettoyage →
+  « 1 · Envoyer le ZIP vers Google Drive » pour un lot de prêts terminés.
+  Les prêts restent en base tant que vous n’avez pas confirmé.
+• Vérifiez dans Supabase (table drive_outbox) une ligne status = pending
+  (avec resa_ids renseignés).
 • GitHub → Actions → « Drive Sync Outbox » → Run workflow (ou attendez 15 min).
 • Le ZIP doit apparaître dans « GCA Fleet Archives » sur Drive ; la ligne
   passe en status = done et le fichier est retiré du bucket Supabase.
+• Dans l’app : « 2 · Confirmer l’archivage » → soft-archive (trace planning
+  immat / dates / client, détail uniquement sur Drive).
 
 ================================================================================

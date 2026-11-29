@@ -13,7 +13,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<link rel="manifest" href="manifest.webmanifest?v=2.6">
+<link rel="manifest" href="manifest.webmanifest?v=2.7">
 <title>GCA Trucks – DAF Fleet</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -171,6 +171,8 @@ input, select, textarea { font-size: 16px !important; }
 .status-active { background: #D1FAE5; color: #065F46; }
 .status-upcoming { background: #DBEAFE; color: #1E40AF; }
 .status-past { background: var(--gray-light); color: var(--gray); }
+.status-archived { background: #E5E7EB; color: #4B5563; }
+.resa-card.archived { opacity: 0.72; border-left-color: #9CA3AF !important; background: #F9FAFB; }
 .resa-name { font-size: 14px; font-weight: 700; margin: 4px 0 2px; }
 .resa-dates { font-size: 12px; color: var(--gray); }
 .resa-driver { font-size: 11px; color: var(--gray); margin-top: 3px; }
@@ -737,20 +739,25 @@ input[type="file"] { display: none; }
       <button class="modal-close" onclick="closeModal('modalArchive')">✕</button>
     </div>
     <div class="modal-body">
-      <p style="font-size:13px;color:var(--gray);margin-bottom:10px">Uniquement les prêts <strong>terminés</strong> (date de fin passée). Les prêts <strong>en cours</strong> et les <strong>départs futurs</strong> ne sont jamais touchés.</p>
-      <div id="archiveCompletedCount" style="background:var(--light);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:14px;color:var(--blue)">—</div>
+      <p style="font-size:13px;color:var(--gray);margin-bottom:10px">Uniquement les prêts <strong>terminés</strong> (date de fin passée). Après confirmation, une <strong>trace planning</strong> (immat / dates / client) reste visible ; le détail complet n’est plus accessible que sur Google Drive. Les prêts <strong>en cours</strong> et les <strong>départs futurs</strong> ne sont jamais touchés.</p>
+      <div id="archiveCompletedCount" style="background:var(--light);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:10px;color:var(--blue)">—</div>
+      <div id="archiveDriveStatus" style="background:var(--light);border-radius:10px;padding:10px 12px;font-size:12px;font-weight:600;margin-bottom:14px;color:var(--gray)">—</div>
 
-      <div class="section-title" style="margin-top:0">1 · Archiver sur Google Drive</div>
-      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Crée un ZIP, l’envoie vers le cloud et supprime les prêts terminés (synchronisation Drive sous ~15&nbsp;min).</p>
-      <button class="btn btn-primary btn-full" style="margin-bottom:16px" onclick="archiveCompletedToGoogleDrive()">☁️ Archiver sur Google Drive</button>
+      <div class="section-title" style="margin-top:0">1 · Envoyer le ZIP vers Google Drive</div>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Crée un ZIP et le dépose pour synchro Drive. <strong>Rien n’est encore archivé</strong> dans l’app — vérifiez d’abord le fichier sur Drive.</p>
+      <button class="btn btn-primary btn-full" style="margin-bottom:16px" onclick="archiveCompletedToGoogleDrive()">☁️ Envoyer le ZIP vers Google Drive</button>
 
-      <div class="section-title">2 · Télécharger (optionnel)</div>
+      <div class="section-title">2 · Confirmer l’archivage</div>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Après vérification sur Drive : soft-archive (fichiers retirés, trace planning conservée).</p>
+      <button class="btn btn-primary btn-full" id="confirmDriveArchiveBtn" style="margin-bottom:16px" disabled onclick="confirmDriveArchiveInApp()">✅ Confirmer l’archivage dans l’app</button>
+
+      <div class="section-title">3 · Télécharger (optionnel)</div>
       <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Télécharge un ZIP local sans archivage Drive ni suppression.</p>
       <button class="btn btn-orange btn-full" style="margin-bottom:16px" onclick="downloadCompletedResasZips()">📦 Télécharger les ZIP des prêts terminés</button>
 
-      <div class="section-title">3 · Supprimer sans Drive</div>
-      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Supprime définitivement les prêts terminés et leurs fichiers, sans passage par Google Drive.</p>
-      <button class="btn btn-danger btn-full" onclick="deleteCompletedResas()">🗑️ Supprimer les prêts terminés</button>
+      <div class="section-title">4 · Supprimer définitivement sans trace</div>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Dernier recours : efface les prêts terminés et leurs fichiers. <strong>Aucune trace</strong> ne restera au planning.</p>
+      <button class="btn btn-danger btn-full" onclick="deleteCompletedResas()">🗑️ Supprimer définitivement sans trace</button>
     </div>
   </div>
 </div>
@@ -777,7 +784,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.6 · 29/11/2026';
+var APP_VERSION = 'v2.7 · 29/11/2026';
 var DRIVE_OUTBOX_PREFIX = 'archives/outbox';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
@@ -822,7 +829,9 @@ var APP = {
   collapsedVehicleGroups: {},
   planningGroupFilter: 'all',
   planningUserFilter: 'all',
-  conflictWarnings: []
+  conflictWarnings: [],
+  archivePendingResaIds: {},
+  archiveAwaitingConfirm: []
 };
 
 function normalizeSiteName(name) {
@@ -1065,7 +1074,14 @@ function getVendeurDisplay(vendeurName) {
   }
   return vendeurName;
 }
-function getResaStatus(r) { var t=toDateStr(new Date()); if(r.date_end<t) return 'past'; if(r.date_start<=t) return 'active'; return 'upcoming'; }
+function isResaArchived(r) { return !!(r && (r.archived===true || r.archived===1 || r.archived==='true')); }
+function getResaStatus(r) {
+  if(isResaArchived(r)) return 'archived';
+  var t=toDateStr(new Date());
+  if(r.date_end<t) return 'past';
+  if(r.date_start<=t) return 'active';
+  return 'upcoming';
+}
 
 var _confirmCallback=null;
 var _confirmCancelCallback=null;
@@ -1939,8 +1955,17 @@ function buildResaCard(r) {
   for(var i=0;i<APP.vehicles.length;i++) if(APP.vehicles[i].id===r.vehicle_id) {vIndex=i;break;}
   var color=vIndex>=0?CAL_COLORS[vIndex%CAL_COLORS.length]:'#003087';
   var status=getResaStatus(r);
-  var statusLabels={active:'En cours',upcoming:'À venir',past:'Terminée'};
-  var statusCls={active:'status-active',upcoming:'status-upcoming',past:'status-past'};
+  var statusLabels={active:'En cours',upcoming:'À venir',past:'Terminée',archived:'Archivé'};
+  var statusCls={active:'status-active',upcoming:'status-upcoming',past:'status-past',archived:'status-archived'};
+  if(status==='archived') {
+    return '<div class="resa-card archived" style="border-left-color:#9CA3AF" onclick="openArchivedResaTrace(\''+r.id+'\')">'+
+      '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">'+
+      '<span class="resa-badge" style="background:#6B7280">'+esc(immat)+'</span>'+
+      '<span class="status-badge status-archived">Archivé</span></div>'+
+      '<div class="resa-dates">📅 '+formatDate(r.date_start)+' → '+formatDate(r.date_end)+'</div>'+
+      (r.entreprise?'<div class="resa-driver">🏢 '+esc(r.entreprise)+'</div>':'')+
+      '<div class="resa-driver" style="margin-top:4px">Trace planning — détail sur Drive</div></div>';
+  }
   var docsHtml='';
   for(var k=0;k<RESA_DOCS.length;k++) {
     var key='doc_'+slugify(RESA_DOCS[k]);
@@ -1969,7 +1994,7 @@ function renderResaList() {
   } else if(APP.resaFilter==='current') {
     list=list.filter(function(r){var s=getResaStatus(r); return s==='active'||s==='upcoming';});
   } else if(APP.resaFilter==='past') {
-    list=list.filter(function(r){return getResaStatus(r)==='past';});
+    list=list.filter(function(r){var s=getResaStatus(r); return s==='past'||s==='archived';});
   }
   // 'all' sans date : pas de filtre statut
   var html='';
@@ -2075,6 +2100,7 @@ function checkConflict() {
     var r=APP.reservations[i];
     if(r.vehicle_id!==APP.selectedVehicleId) continue;
     if(editId&&r.id===editId) continue;
+    if(isResaArchived(r)) continue;
 
     var client=r.entreprise||'Client inconnu';
     var agent=getVendeurDisplay(r.vendeur)||r.vendeur||'—';
@@ -2198,14 +2224,33 @@ function doSaveResa(opts) {
 // =============================================
 // DETAIL RÉSERVATION
 // =============================================
-function openResaDetail(id) {
+function openArchivedResaTrace(id) {
   var r=getResa(id);
   if(!r) return;
   var veh=getVehicle(r.vehicle_id);
   var immat=veh?veh.immat:'?';
+  var agent=getVendeurDisplay(r.vendeur)||r.vendeur||'—';
+  var client=r.entreprise||'(Sans entreprise)';
+  showAlert(
+    'Trace archivée\n\n'+
+    'Véhicule : '+immat+'\n'+
+    'Dates : '+formatDate(r.date_start)+' → '+formatDate(r.date_end)+'\n'+
+    'Client : '+client+'\n'+
+    'Agent : '+agent+'\n\n'+
+    'Le détail complet (photos, documents, signatures) n’est disponible que sur Google Drive.',
+    '📦'
+  );
+}
+
+function openResaDetail(id) {
+  var r=getResa(id);
+  if(!r) return;
+  if(isResaArchived(r)) { openArchivedResaTrace(id); return; }
+  var veh=getVehicle(r.vehicle_id);
+  var immat=veh?veh.immat:'?';
   var status=getResaStatus(r);
-  var statusLabels={active:'En cours',upcoming:'À venir',past:'Terminée'};
-  var statusCls={active:'status-active',upcoming:'status-upcoming',past:'status-past'};
+  var statusLabels={active:'En cours',upcoming:'À venir',past:'Terminée',archived:'Archivé'};
+  var statusCls={active:'status-active',upcoming:'status-upcoming',past:'status-past',archived:'status-archived'};
 
   var departSigned=isDepartSigned(r);
   var retourSigned=isRetourSigned(r);
@@ -4305,26 +4350,60 @@ function renderDocsList() {
 // =============================================
 // NETTOYAGE (prêts terminés uniquement)
 // =============================================
+function parseOutboxResaIds(raw) {
+  if(raw==null) return [];
+  var arr=raw;
+  if(typeof raw==='string') {
+    try { arr=JSON.parse(raw); } catch(e) { return []; }
+  }
+  if(!Array.isArray(arr)) return [];
+  return arr.map(function(id){ return String(id); }).filter(Boolean);
+}
+
 function getCompletedReservations() {
   var today=toDateStr(new Date());
-  return APP.reservations.filter(function(r){ return r.date_end < today; });
+  var pending=APP.archivePendingResaIds||{};
+  return APP.reservations.filter(function(r){
+    if(isResaArchived(r)) return false;
+    if(pending[r.id]) return false;
+    return r.date_end < today;
+  });
 }
 
 function updateArchiveCompletedCount() {
   var el=document.getElementById('archiveCompletedCount');
   if(!el) return;
   var n=getCompletedReservations().length;
-  el.textContent=n===0
-    ? 'Aucun prêt terminé sur ce site'
+  var pendingCount=Object.keys(APP.archivePendingResaIds||{}).length;
+  var awaiting=(APP.archiveAwaitingConfirm||[]).length;
+  var base=n===0
+    ? 'Aucun prêt terminé prêt à exporter'
     : (n+' prêt'+(n>1?'s':'')+' terminé'+(n>1?'s':'')+' · en cours / futurs intacts');
+  var extras=[];
+  if(pendingCount>0) extras.push(pendingCount+' en attente synchro / confirmation');
+  if(awaiting>0) extras.push(awaiting+' ZIP prêt'+(awaiting>1?'s':'')+' à confirmer');
+  el.textContent=extras.length ? (base+' · '+extras.join(' · ')) : base;
+}
+
+function updateConfirmDriveArchiveBtn() {
+  var btn=document.getElementById('confirmDriveArchiveBtn');
+  if(!btn) return;
+  var n=(APP.archiveAwaitingConfirm||[]).length;
+  btn.disabled=n===0;
+  btn.textContent=n===0
+    ? '✅ Confirmer l’archivage dans l’app'
+    : ('✅ Confirmer l’archivage ('+n+' ZIP)');
 }
 
 function requestOpenArchive() {
   var n=getCompletedReservations().length;
   showConfirm(
     '⚠️ AVERTISSEMENT — Nettoyage\n\n'+
-    'Cette zone permet de sauvegarder puis supprimer les prêts TERMINÉS uniquement.\n\n'+
-    '• Prêts terminés concernés : '+n+'\n'+
+    'Flux recommandé :\n'+
+    '1) Envoyer le ZIP vers Google Drive (sans archivage local)\n'+
+    '2) Vérifier le fichier sur Drive\n'+
+    '3) Confirmer l’archivage (trace planning conservée)\n\n'+
+    '• Prêts terminés exportables : '+n+'\n'+
     '• Prêts en cours : non touchés\n'+
     '• Départs futurs : non touchés\n\n'+
     'Voulez-vous continuer ?',
@@ -4401,11 +4480,13 @@ function deleteCompletedResas() {
   var list=getCompletedReservations();
   if(list.length===0) { showAlert('Aucun prêt terminé à supprimer.\nLes prêts en cours et futurs sont exclus.'); return; }
   showConfirm(
-    '⚠️ AVERTISSEMENT — Suppression\n\n'+
+    '⚠️ AVERTISSEMENT — Suppression définitive\n\n'+
     'Vous allez supprimer définitivement '+list.length+' prêt(s) TERMINÉ(S).\n\n'+
+    'Aucune trace ne restera au planning (immat / dates / client).\n'+
+    'Préférez l’envoi Drive + confirmation si vous voulez conserver une trace.\n\n'+
     '• Prêts en cours : conservés\n'+
     '• Départs futurs : conservés\n\n'+
-    'Avez-vous bien téléchargé les ZIP (étape 1) ?\nCette action est irréversible.',
+    'Cette action est irréversible.',
     {
       icon:'⚠️',
       confirmLabel:'CONFIRMER',
@@ -4413,7 +4494,7 @@ function deleteCompletedResas() {
       danger:true,
       onConfirm:function(){
         showConfirm(
-          'Confirmation finale\n\nSupprimer maintenant '+list.length+' prêt(s) terminé(s) ?',
+          'Confirmation finale\n\nSupprimer maintenant '+list.length+' prêt(s) terminé(s) SANS trace planning ?',
           {
             icon:'🗑️',
             confirmLabel:'CONFIRMER',
@@ -4452,8 +4533,49 @@ function runDeleteCompletedResas(list, opts) {
   });
 }
 
+function softArchiveReservations(list) {
+  var ids=list.map(function(r){return r.id;}).filter(Boolean);
+  if(ids.length===0) return Promise.resolve(0);
+  showLoader('Archivage local...');
+  return Promise.all(ids.map(function(id){return deleteReservationFiles(id);})).then(function(){
+    return sb.from('reservations').update({
+      archived:true,
+      photos_depart:[],
+      photos_retour:[],
+      photos_degradation:[],
+      signature_depart:null,
+      signature_retour:null,
+      vendeur_depart:null,
+      vendeur_retour:null
+    }).in('id',ids);
+  }).then(function(res){
+    if(res.error) throw res.error;
+    return loadReservations();
+  }).then(function(){
+    hideLoader();
+    return ids.length;
+  }).catch(function(e){
+    hideLoader();
+    console.error(e);
+    throw e;
+  });
+}
+
+function markOutboxJobsConfirmed(jobs) {
+  var list=jobs||[];
+  if(list.length===0) return Promise.resolve();
+  var now=new Date().toISOString();
+  return Promise.all(list.map(function(job){
+    return sb.from('drive_outbox').update({confirmed_at:now}).eq('id',job.id);
+  })).then(function(results){
+    for(var i=0;i<results.length;i++) {
+      if(results[i].error) throw results[i].error;
+    }
+  });
+}
+
 function setDriveStatusEls(text, color) {
-  var els=[document.getElementById('driveAdminStatus')];
+  var els=[document.getElementById('driveAdminStatus'), document.getElementById('archiveDriveStatus')];
   for(var i=0;i<els.length;i++) {
     var el=els[i];
     if(!el) continue;
@@ -4465,55 +4587,77 @@ function setDriveStatusEls(text, color) {
 function refreshDriveArchiveStatus() {
   setDriveStatusEls('Chargement…', 'var(--gray)');
   return Promise.all([
-    sb.from('drive_outbox').select('id',{count:'exact',head:true}).eq('status','pending'),
-    sb.from('drive_outbox').select('id',{count:'exact',head:true}).eq('status','error'),
+    sb.from('drive_outbox').select('id,filename,status,resa_ids,confirmed_at,resa_count,created_at,error').order('created_at',{ascending:false}).limit(40),
     sb.from('app_settings').select('value').eq('key','google_drive_folder_url').maybeSingle()
   ]).then(function(results){
-    var pendingRes=results[0];
-    var errorRes=results[1];
-    var urlRes=results[2];
-    if(pendingRes.error) throw pendingRes.error;
-    var pending=pendingRes.count!=null?pendingRes.count:0;
-    var errCount=errorRes.count!=null?errorRes.count:0;
+    var rowsRes=results[0];
+    var urlRes=results[1];
+    if(rowsRes.error) throw rowsRes.error;
+    var rows=rowsRes.data||[];
+    var pendingIds={};
+    var awaiting=[];
+    var pendingZip=0;
+    var errCount=0;
+    for(var i=0;i<rows.length;i++) {
+      var job=rows[i];
+      var ids=parseOutboxResaIds(job.resa_ids);
+      var status=String(job.status||'');
+      if(status==='pending') pendingZip++;
+      if(status==='error') errCount++;
+      var unconfirmed=!job.confirmed_at;
+      if(status==='pending' || status==='error' || (status==='done' && unconfirmed)) {
+        for(var j=0;j<ids.length;j++) pendingIds[ids[j]]=true;
+      }
+      if(status==='done' && unconfirmed) awaiting.push(job);
+    }
+    APP.archivePendingResaIds=pendingIds;
+    APP.archiveAwaitingConfirm=awaiting;
+    updateConfirmDriveArchiveBtn();
+    updateArchiveCompletedCount();
     var folderUrl=(urlRes.data&&urlRes.data.value)?String(urlRes.data.value).trim():'';
-    var line='En attente de synchro Drive : '+pending+' ZIP';
+    var line='Synchro Drive : '+pendingZip+' ZIP en attente';
     if(errCount>0) line+=' · '+errCount+' erreur(s)';
+    if(awaiting.length>0) line+=' · '+awaiting.length+' à confirmer';
     if(folderUrl) line+=' · Dossier configuré';
     else line+=' · Lien dossier non renseigné (voir SETUP_GOOGLE_DRIVE)';
-    setDriveStatusEls(line, pending>0?'var(--orange)':'#059669');
+    var color=errCount>0?'#DC2626':(pendingZip>0||awaiting.length>0?'var(--orange)':'#059669');
+    setDriveStatusEls(line, color);
   }).catch(function(e){
     console.error('refreshDriveArchiveStatus',e);
-    setDriveStatusEls('Statut Drive indisponible (table drive_outbox ?)', '#DC2626');
+    APP.archivePendingResaIds={};
+    APP.archiveAwaitingConfirm=[];
+    updateConfirmDriveArchiveBtn();
+    setDriveStatusEls('Statut Drive indisponible (table drive_outbox / SETUP_ARCHIVE_TRACES ?)', '#DC2626');
   });
 }
 
 function archiveCompletedToGoogleDrive() {
   var list=getCompletedReservations();
-  if(list.length===0) { showAlert('Aucun prêt terminé à archiver.\nLes prêts en cours et futurs sont exclus.'); return; }
+  if(list.length===0) { showAlert('Aucun prêt terminé à envoyer.\nLes prêts en cours, futurs, déjà archivés ou déjà envoyés sont exclus.'); return; }
   showConfirm(
-    '☁️ Archiver sur Google Drive\n\n'+
-    'Un ZIP de '+list.length+' prêt(s) terminé(s) sera créé, déposé pour synchro Drive,\n'+
-    'puis les prêts seront supprimés de l’application (synchro sous ~15 min).\n\n'+
-    'Les prêts en cours et départs futurs ne sont pas touchés.\n\n'+
+    '☁️ Envoyer le ZIP vers Google Drive\n\n'+
+    'Un ZIP de '+list.length+' prêt(s) terminé(s) sera créé et déposé pour synchro Drive.\n\n'+
+    'Les prêts restent dans l’app jusqu’à votre confirmation manuelle\n'+
+    '(après vérification du fichier sur Drive).\n\n'+
     'Continuer ?',
     {
       icon:'☁️',
-      confirmLabel:'ARCHIVER',
+      confirmLabel:'ENVOYER',
       cancelLabel:'ANNULER',
-      danger:true,
+      danger:false,
       onConfirm:function(){ runArchiveCompletedToGoogleDrive(list); }
     }
   );
 }
 
 function runArchiveCompletedToGoogleDrive(list) {
-  showLoader('Archivage 0/'+list.length+'...');
+  showLoader('Préparation ZIP 0/'+list.length+'...');
   var master=new JSZip();
   var chain=Promise.resolve();
   for(var i=0;i<list.length;i++) {
     (function(r, idx){
       chain=chain.then(function(){
-        showLoader('Archivage '+(idx+1)+'/'+list.length+'...');
+        showLoader('Préparation ZIP '+(idx+1)+'/'+list.length+'...');
         return addResaToZip(master, r, resaZipFolderName(r, idx), 'all');
       });
     })(list[i], i);
@@ -4521,6 +4665,7 @@ function runArchiveCompletedToGoogleDrive(list) {
   var stamp=toDateStr(new Date())+'_'+Date.now();
   var filename='prets_termines_'+stamp+'.zip';
   var storagePath=DRIVE_OUTBOX_PREFIX+'/'+filename;
+  var resaIds=list.map(function(r){return r.id;});
   return chain.then(function(){
     showLoader('Compression et envoi...');
     return master.generateAsync({type:'blob'});
@@ -4532,22 +4677,66 @@ function runArchiveCompletedToGoogleDrive(list) {
       filename:filename,
       storage_path:storagePath,
       resa_count:list.length,
+      resa_ids:resaIds,
       status:'pending'
     });
   }).then(function(ins){
     if(ins.error) throw ins.error;
-    return runDeleteCompletedResas(list, {skipCloseToast:true});
-  }).then(function(){
     hideLoader();
-    updateArchiveCompletedCount();
-    refreshDriveArchiveStatus();
-    closeModal('modalArchive');
-    showToast(list.length+' prêt(s) archivé(s) — synchro Drive en cours');
+    return refreshDriveArchiveStatus();
+  }).then(function(){
+    showToast(list.length+' prêt(s) envoyé(s) — vérifiez Drive puis confirmez l’archivage');
   }).catch(function(e){
     hideLoader();
-    showToast('Erreur archivage Drive: '+(e.message||''));
+    showToast('Erreur envoi Drive: '+(e.message||''));
     console.error(e);
   });
+}
+
+function confirmDriveArchiveInApp() {
+  var jobs=APP.archiveAwaitingConfirm||[];
+  if(jobs.length===0) {
+    showAlert('Aucun ZIP Drive prêt à confirmer.\nAttendez le statut « done » puis réessayez.');
+    return;
+  }
+  var idSet={};
+  for(var i=0;i<jobs.length;i++) {
+    var ids=parseOutboxResaIds(jobs[i].resa_ids);
+    for(var j=0;j<ids.length;j++) idSet[ids[j]]=true;
+  }
+  var list=APP.reservations.filter(function(r){ return idSet[r.id] && !isResaArchived(r); });
+  if(list.length===0) {
+    showAlert('Les prêts liés sont introuvables ou déjà archivés.');
+    return;
+  }
+  showConfirm(
+    '✅ Confirmer l’archivage\n\n'+
+    jobs.length+' ZIP Drive vérifié(s).\n'+
+    list.length+' prêt(s) seront soft-archivés :\n'+
+    'trace planning (immat / dates / client) conservée,\n'+
+    'détail uniquement sur Drive.\n\n'+
+    'Continuer ?',
+    {
+      icon:'✅',
+      confirmLabel:'CONFIRMER',
+      cancelLabel:'ANNULER',
+      danger:false,
+      onConfirm:function(){
+        softArchiveReservations(list).then(function(n){
+          return markOutboxJobsConfirmed(jobs).then(function(){ return n; });
+        }).then(function(n){
+          return refreshDriveArchiveStatus().then(function(){ return n; });
+        }).then(function(n){
+          render();
+          updateStorageBar();
+          showToast(n+' prêt(s) archivé(s) — trace planning conservée');
+        }).catch(function(e){
+          showToast('Erreur confirmation archivage');
+          console.error(e);
+        });
+      }
+    }
+  );
 }
 
 // Supprime tous les fichiers du storage associés à une réservation (photos, signatures, documents)
@@ -6101,8 +6290,8 @@ function openVehicleHistory(vehicleId) {
     for(var i=0;i<list.length;i++) {
       var r=list[i];
       var status=getResaStatus(r);
-      var statusLabels={active:'En cours',upcoming:'À venir',past:'Terminée'};
-      var statusCls={active:'status-active',upcoming:'status-upcoming',past:'status-past'};
+      var statusLabels={active:'En cours',upcoming:'À venir',past:'Terminée',archived:'Archivé'};
+      var statusCls={active:'status-active',upcoming:'status-upcoming',past:'status-past',archived:'status-archived'};
       html+='<div class="doc-row" onclick="closeModal(\'modalVehicleHistory\');openResaDetail(\''+r.id+'\')" style="cursor:pointer">'+
         '<div class="doc-row-left" style="flex:1;flex-direction:column;align-items:flex-start;gap:2px">'+
         '<div style="display:flex;align-items:center;gap:6px">'+
@@ -6192,7 +6381,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.5').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.7').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }

@@ -1,0 +1,23 @@
+================================================================================
+GCA Fleet — Archivage Drive avec confirmation + traces planning
+================================================================================
+
+À faire une seule fois dans Supabase → SQL Editor :
+  exécuter le fichier SETUP_ARCHIVE_TRACES.sql du dépôt.
+
+Nouveau flux « Nettoyage » dans l’app (Administration) :
+
+  1) Envoyer le ZIP vers Google Drive
+     → crée le ZIP et l’outbox Drive, SANS supprimer les prêts.
+
+  2) Attendre la synchro / vérifier le fichier sur Google Drive
+     (workflow GitHub « Drive Sync Outbox », ~15 min ou Run workflow).
+
+  3) Confirmer l’archivage dans l’app
+     → soft-archive : les prêts restent visibles en trace planning
+       (immat / dates / client) sans accès au détail complet.
+
+  4) (Optionnel / dernier recours) Supprimer définitivement sans trace
+     → efface les prêts et fichiers ; plus aucune ligne au planning.
+
+================================================================================
