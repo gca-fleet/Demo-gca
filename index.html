@@ -13,7 +13,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<link rel="manifest" href="manifest.webmanifest?v=2.5">
+<link rel="manifest" href="manifest.webmanifest?v=2.6">
 <title>GCA Trucks – DAF Fleet</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -442,6 +442,15 @@ input[type="file"] { display: none; }
     </div>
   </div>
 
+  <div class="card" style="margin-bottom:12px">
+    <div class="card-body">
+      <div class="section-title" style="margin-top:0">📁 Google Drive</div>
+      <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Archives des prêts terminés (ZIP) synchronisées toutes les 15&nbsp;min vers le dossier partagé «&nbsp;GCA Fleet Archives&nbsp;».</p>
+      <div id="driveAdminStatus" style="font-size:12px;font-weight:600;margin-bottom:10px;color:var(--gray)">—</div>
+      <button class="btn btn-primary btn-full" type="button" onclick="refreshDriveArchiveStatus()">Actualiser le statut Drive</button>
+    </div>
+  </div>
+
   <div class="section-title">Agents DAF Trucks — <span id="vendorSiteLabel"></span></div>
   <div id="vendorList"></div>
 </div>
@@ -731,12 +740,16 @@ input[type="file"] { display: none; }
       <p style="font-size:13px;color:var(--gray);margin-bottom:10px">Uniquement les prêts <strong>terminés</strong> (date de fin passée). Les prêts <strong>en cours</strong> et les <strong>départs futurs</strong> ne sont jamais touchés.</p>
       <div id="archiveCompletedCount" style="background:var(--light);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:14px;color:var(--blue)">—</div>
 
-      <div class="section-title" style="margin-top:0">1 · Sauvegarder</div>
-      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Télécharge un ZIP unique contenant un dossier par prêt terminé (fiches, documents, photos, PDF).</p>
+      <div class="section-title" style="margin-top:0">1 · Archiver sur Google Drive</div>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Crée un ZIP, l’envoie vers le cloud et supprime les prêts terminés (synchronisation Drive sous ~15&nbsp;min).</p>
+      <button class="btn btn-primary btn-full" style="margin-bottom:16px" onclick="archiveCompletedToGoogleDrive()">☁️ Archiver sur Google Drive</button>
+
+      <div class="section-title">2 · Télécharger (optionnel)</div>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Télécharge un ZIP local sans archivage Drive ni suppression.</p>
       <button class="btn btn-orange btn-full" style="margin-bottom:16px" onclick="downloadCompletedResasZips()">📦 Télécharger les ZIP des prêts terminés</button>
 
-      <div class="section-title">2 · Supprimer</div>
-      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Supprime définitivement les prêts terminés et leurs fichiers. Faites l’étape 1 avant.</p>
+      <div class="section-title">3 · Supprimer sans Drive</div>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:8px">Supprime définitivement les prêts terminés et leurs fichiers, sans passage par Google Drive.</p>
       <button class="btn btn-danger btn-full" onclick="deleteCompletedResas()">🗑️ Supprimer les prêts terminés</button>
     </div>
   </div>
@@ -764,7 +777,8 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.5 · 29/11/2026';
+var APP_VERSION = 'v2.6 · 29/11/2026';
+var DRIVE_OUTBOX_PREFIX = 'archives/outbox';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -4326,6 +4340,7 @@ function requestOpenArchive() {
 
 function openArchiveModal() {
   updateArchiveCompletedCount();
+  refreshDriveArchiveStatus();
   openModal('modalArchive');
 }
 
@@ -4412,10 +4427,11 @@ function deleteCompletedResas() {
   );
 }
 
-function runDeleteCompletedResas(list) {
+function runDeleteCompletedResas(list, opts) {
+  opts=opts||{};
   showLoader('Suppression...');
   var ids=list.map(function(r){return r.id;});
-  Promise.all(ids.map(function(id){return deleteReservationFiles(id);})).then(function(){
+  return Promise.all(ids.map(function(id){return deleteReservationFiles(id);})).then(function(){
     return sb.from('reservations').delete().in('id',ids);
   }).then(function(res){
     if(res.error) throw res.error;
@@ -4423,13 +4439,113 @@ function runDeleteCompletedResas(list) {
   }).then(function(){
     hideLoader();
     updateArchiveCompletedCount();
-    closeModal('modalArchive');
+    if(!opts.skipCloseToast) closeModal('modalArchive');
     render();
     updateStorageBar();
-    showToast(list.length+' prêt(s) terminé(s) supprimé(s)');
+    if(!opts.skipCloseToast) showToast(list.length+' prêt(s) terminé(s) supprimé(s)');
+    return list.length;
   }).catch(function(e){
     hideLoader();
-    showToast('Erreur suppression');
+    if(!opts.skipCloseToast) showToast('Erreur suppression');
+    console.error(e);
+    throw e;
+  });
+}
+
+function setDriveStatusEls(text, color) {
+  var els=[document.getElementById('driveAdminStatus')];
+  for(var i=0;i<els.length;i++) {
+    var el=els[i];
+    if(!el) continue;
+    el.textContent=text||'—';
+    el.style.color=color||'var(--gray)';
+  }
+}
+
+function refreshDriveArchiveStatus() {
+  setDriveStatusEls('Chargement…', 'var(--gray)');
+  return Promise.all([
+    sb.from('drive_outbox').select('id',{count:'exact',head:true}).eq('status','pending'),
+    sb.from('drive_outbox').select('id',{count:'exact',head:true}).eq('status','error'),
+    sb.from('app_settings').select('value').eq('key','google_drive_folder_url').maybeSingle()
+  ]).then(function(results){
+    var pendingRes=results[0];
+    var errorRes=results[1];
+    var urlRes=results[2];
+    if(pendingRes.error) throw pendingRes.error;
+    var pending=pendingRes.count!=null?pendingRes.count:0;
+    var errCount=errorRes.count!=null?errorRes.count:0;
+    var folderUrl=(urlRes.data&&urlRes.data.value)?String(urlRes.data.value).trim():'';
+    var line='En attente de synchro Drive : '+pending+' ZIP';
+    if(errCount>0) line+=' · '+errCount+' erreur(s)';
+    if(folderUrl) line+=' · Dossier configuré';
+    else line+=' · Lien dossier non renseigné (voir SETUP_GOOGLE_DRIVE)';
+    setDriveStatusEls(line, pending>0?'var(--orange)':'#059669');
+  }).catch(function(e){
+    console.error('refreshDriveArchiveStatus',e);
+    setDriveStatusEls('Statut Drive indisponible (table drive_outbox ?)', '#DC2626');
+  });
+}
+
+function archiveCompletedToGoogleDrive() {
+  var list=getCompletedReservations();
+  if(list.length===0) { showAlert('Aucun prêt terminé à archiver.\nLes prêts en cours et futurs sont exclus.'); return; }
+  showConfirm(
+    '☁️ Archiver sur Google Drive\n\n'+
+    'Un ZIP de '+list.length+' prêt(s) terminé(s) sera créé, déposé pour synchro Drive,\n'+
+    'puis les prêts seront supprimés de l’application (synchro sous ~15 min).\n\n'+
+    'Les prêts en cours et départs futurs ne sont pas touchés.\n\n'+
+    'Continuer ?',
+    {
+      icon:'☁️',
+      confirmLabel:'ARCHIVER',
+      cancelLabel:'ANNULER',
+      danger:true,
+      onConfirm:function(){ runArchiveCompletedToGoogleDrive(list); }
+    }
+  );
+}
+
+function runArchiveCompletedToGoogleDrive(list) {
+  showLoader('Archivage 0/'+list.length+'...');
+  var master=new JSZip();
+  var chain=Promise.resolve();
+  for(var i=0;i<list.length;i++) {
+    (function(r, idx){
+      chain=chain.then(function(){
+        showLoader('Archivage '+(idx+1)+'/'+list.length+'...');
+        return addResaToZip(master, r, resaZipFolderName(r, idx), 'all');
+      });
+    })(list[i], i);
+  }
+  var stamp=toDateStr(new Date())+'_'+Date.now();
+  var filename='prets_termines_'+stamp+'.zip';
+  var storagePath=DRIVE_OUTBOX_PREFIX+'/'+filename;
+  return chain.then(function(){
+    showLoader('Compression et envoi...');
+    return master.generateAsync({type:'blob'});
+  }).then(function(blob){
+    return sb.storage.from('daf-documents').upload(storagePath, blob, {upsert:true, contentType:'application/zip'});
+  }).then(function(up){
+    if(up.error) throw up.error;
+    return sb.from('drive_outbox').insert({
+      filename:filename,
+      storage_path:storagePath,
+      resa_count:list.length,
+      status:'pending'
+    });
+  }).then(function(ins){
+    if(ins.error) throw ins.error;
+    return runDeleteCompletedResas(list, {skipCloseToast:true});
+  }).then(function(){
+    hideLoader();
+    updateArchiveCompletedCount();
+    refreshDriveArchiveStatus();
+    closeModal('modalArchive');
+    showToast(list.length+' prêt(s) archivé(s) — synchro Drive en cours');
+  }).catch(function(e){
+    hideLoader();
+    showToast('Erreur archivage Drive: '+(e.message||''));
     console.error(e);
   });
 }
@@ -5753,6 +5869,7 @@ function storagePathFromUrl(url) {
 // =============================================
 function renderVendorPage() {
   refreshPushNotifStatus();
+  refreshDriveArchiveStatus();
   renderSitesAdminList();
   renderAdminsAdminList();
   var label=document.getElementById('vendorSiteLabel');

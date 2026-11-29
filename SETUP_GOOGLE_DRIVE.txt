@@ -1,0 +1,66 @@
+================================================================================
+GCA Fleet — Archivage Google Drive (Guide de configuration)
+================================================================================
+
+Ce guide permet d’archiver automatiquement les ZIP des prêts terminés depuis
+l’application vers un dossier Google Drive partagé, via la table drive_outbox
+et le workflow GitHub « Drive Sync Outbox ».
+
+--------------------------------------------------------------------------------
+1) Compte Google et dossier Drive
+--------------------------------------------------------------------------------
+
+• Créez ou utilisez le compte gca-fleet@gmail.com (ou l’équipe qui gère la flotte).
+• Dans Google Drive, créez un dossier nommé exactement :
+    GCA Fleet Archives
+• Ouvrez ce dossier dans le navigateur. L’URL ressemble à :
+    https://drive.google.com/drive/folders/XXXXXXXXXXXXXXXXXXXXXXXX
+• Notez l’identifiant du dossier (la partie après /folders/) : c’est le FOLDER_ID.
+
+--------------------------------------------------------------------------------
+2) Projet Google Cloud + API Drive + compte de service
+--------------------------------------------------------------------------------
+
+• Console Google Cloud : https://console.cloud.google.com/
+• Créez un projet (ex. « GCA Fleet Archive »).
+• Activez l’API « Google Drive API » pour ce projet.
+• IAM & Admin → Comptes de service → Créer un compte de service.
+• Générez une clé JSON et téléchargez le fichier (ne le commitez jamais dans Git).
+• Dans Google Drive, partagez le dossier « GCA Fleet Archives » avec l’adresse
+  e-mail du compte de service (client_email dans le JSON) en tant qu’Éditeur.
+
+--------------------------------------------------------------------------------
+3) Secrets GitHub (dépôt gca-fleet/Demo-gca)
+--------------------------------------------------------------------------------
+
+Dans Settings → Secrets and variables → Actions, ajoutez :
+
+  GOOGLE_DRIVE_FOLDER_ID     → l’identifiant du dossier (sans URL)
+  GOOGLE_SERVICE_ACCOUNT_JSON → contenu complet du fichier JSON (une seule ligne)
+
+Les secrets Supabase existants restent utilisés :
+  SUPABASE_URL, SUPABASE_ANON_KEY
+
+--------------------------------------------------------------------------------
+4) Base Supabase
+--------------------------------------------------------------------------------
+
+• Ouvrez Supabase → SQL Editor.
+• Exécutez le fichier SETUP_GOOGLE_DRIVE.sql du dépôt.
+• (Optionnel) Pour afficher un lien dans l’app Administration :
+    UPDATE app_settings
+    SET value = 'https://drive.google.com/drive/folders/VOTRE_FOLDER_ID'
+    WHERE key = 'google_drive_folder_url';
+
+--------------------------------------------------------------------------------
+5) Test
+--------------------------------------------------------------------------------
+
+• Dans l’app : Administration → Nettoyage (ou modal d’archivage) →
+  « Archiver sur Google Drive » pour un lot de prêts terminés.
+• Vérifiez dans Supabase (table drive_outbox) une ligne status = pending.
+• GitHub → Actions → « Drive Sync Outbox » → Run workflow (ou attendez 15 min).
+• Le ZIP doit apparaître dans « GCA Fleet Archives » sur Drive ; la ligne
+  passe en status = done et le fichier est retiré du bucket Supabase.
+
+================================================================================
