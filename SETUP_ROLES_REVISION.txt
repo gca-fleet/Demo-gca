@@ -1,0 +1,13 @@
+================================================================================
+GCA Fleet — Rôles agents/vendeurs + kilométrage de révision
+================================================================================
+
+À faire une seule fois dans Supabase → SQL Editor :
+  exécuter le fichier SETUP_ROLES_REVISION.sql du dépôt.
+
+Cela ajoute :
+  • vendors.role (agent | vendeur) — défaut « vendeur » pour les lignes existantes
+  • vehicles.revision_km (entier) — seuil km de révision
+
+Sans cette migration, l’enregistrement du rôle ou du km de révision échouera.
+================================================================================
