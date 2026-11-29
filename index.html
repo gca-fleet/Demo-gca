@@ -634,14 +634,22 @@ input[type="file"] { display: none; }
           <option value="Tracteurs de location">Tracteurs de location</option>
           <option value="Voitures de courtoisie">Voitures de courtoisie</option>
         </select>
-        <div class="vehicle-selector" id="vehSelectorModal"></div>
+        <div class="form-group" style="margin-bottom:10px">
+          <label class="form-label">Immatriculation</label>
+          <select class="form-input" id="resaVehicleImmat" onchange="selectVeh(this.value)"></select>
+        </div>
+        <div class="form-group" style="margin-bottom:10px">
+          <label class="form-label">Véhicule / modèle</label>
+          <select class="form-input" id="resaVehicleModele" onchange="selectVeh(this.value)"></select>
+        </div>
+        <div id="vehSelectorModal" style="font-size:12px;color:var(--gray);margin-bottom:14px;line-height:1.4"></div>
         <div class="conflict-warn" id="conflictWarn">⚠️ Conflit avec une réservation existante</div>
       </div>
       <div class="form-section">
         <div class="section-title">Période</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div><label class="form-label">Début</label><input type="date" class="form-input" id="resaStart" onchange="checkConflict()"></div>
-          <div><label class="form-label">Fin</label><input type="date" class="form-input" id="resaEnd" onchange="checkConflict()"></div>
+          <div><label class="form-label">Début</label><input type="date" class="form-input" id="resaStart" onchange="renderVehSelector();checkConflict()"></div>
+          <div><label class="form-label">Fin</label><input type="date" class="form-input" id="resaEnd" onchange="renderVehSelector();checkConflict()"></div>
         </div>
       </div>
       <div class="form-section">
@@ -852,7 +860,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.28 · 29/11/2026';
+var APP_VERSION = 'v2.29 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -2353,43 +2361,89 @@ function openNewResa() {
   openModal('modalNewResa');
 }
 
+function isResaVehicleAtelierBlocked(v, dateStart, dateEnd, today) {
+  if(!v || !v.atelier_debut || !v.atelier_fin) return false;
+  var ad=v.atelier_debut.split('T')[0], af=v.atelier_fin.split('T')[0];
+  if(dateStart && dateEnd) return dateStart<=af && dateEnd>=ad;
+  return isVehicleInAtelier(v, today||toDateStr(new Date()));
+}
+
 function renderVehSelector() {
-  var html='';
+  var immatEl=document.getElementById('resaVehicleImmat');
+  var modeleEl=document.getElementById('resaVehicleModele');
+  var statusEl=document.getElementById('vehSelectorModal');
+  if(!immatEl || !modeleEl) return;
+
   var today=toDateStr(new Date());
   var dateStart=document.getElementById('resaStart').value;
   var dateEnd=document.getElementById('resaEnd').value;
   var list=getResaSelectableVehicles();
   var showSite=resolveSiteFilterValue(APP.resaSiteFilter)==='all';
+  var blockedCount=0;
+  var immatHtml='', modeleHtml='';
 
-  for(var i=0;i<list.length;i++) {
-    var v=list[i], sel=v.id===APP.selectedVehicleId;
-    var blocked=false, blockReason='';
-
-    if(v.atelier_debut && v.atelier_fin) {
-      var ad=v.atelier_debut.split('T')[0], af=v.atelier_fin.split('T')[0];
-      if(dateStart && dateEnd) {
-        if(dateStart<=af && dateEnd>=ad) { blocked=true; blockReason='Atelier'; }
-      } else if(isVehicleInAtelier(v, today)) {
-        blocked=true; blockReason='Atelier';
-      }
+  if(list.length===0) {
+    immatHtml='<option value="">—</option>';
+    modeleHtml='<option value="">—</option>';
+  } else {
+    for(var i=0;i<list.length;i++) {
+      var v=list[i];
+      var blocked=isResaVehicleAtelierBlocked(v, dateStart, dateEnd, today);
+      if(blocked) blockedCount++;
+      var dis=blocked?' disabled':'';
+      var siteSuffix=showSite?' · '+siteOf(v):'';
+      var atelierSuffix=blocked?' (atelier)':'';
+      immatHtml+='<option value="'+esc(v.id)+'"'+dis+'>'+esc(v.immat)+esc(siteSuffix)+atelierSuffix+'</option>';
+      var modeleLabel=v.modele?v.modele:('Véhicule '+(i+1));
+      modeleHtml+='<option value="'+esc(v.id)+'"'+dis+'>'+esc(modeleLabel)+esc(siteSuffix)+atelierSuffix+'</option>';
     }
-
-    var cardCls='veh-select-card';
-    if(sel && !blocked) cardCls+=' sel';
-    if(blocked) cardCls+=' disabled';
-
-    html+='<div class="'+cardCls+'" onclick="'+(blocked?'showToast(\'Véhicule indisponible (atelier)\')':'selectVeh(\''+v.id+'\')')+'">'+
-      '<div class="veh-immat">'+esc(v.immat)+'</div>'+
-      '<div class="veh-label">'+(v.modele?esc(v.modele):'Véhicule '+(i+1))+'</div>'+
-      (showSite?'<div class="veh-label" style="margin-top:4px;color:var(--gray)">'+esc(siteOf(v))+'</div>':'')+
-      (blocked?'<div class="atelier-badge">🔧 '+blockReason+'</div>':'')+
-      '</div>';
   }
-  if(list.length===0) html='<div style="grid-column:span 2;text-align:center;color:var(--gray);font-size:12px;padding:16px">'+(APP.vehicles.length===0?'Ajoutez d\'abord un véhicule':'Aucun véhicule pour ces filtres')+'</div>';
-  document.getElementById('vehSelectorModal').innerHTML=html;
+
+  immatEl.innerHTML=immatHtml;
+  modeleEl.innerHTML=modeleHtml;
+
+  var stillVisible=false;
+  for(var j=0;j<list.length;j++) {
+    if(list[j].id===APP.selectedVehicleId) { stillVisible=true; break; }
+  }
+  if(!stillVisible) APP.selectedVehicleId=list.length>0?list[0].id:null;
+
+  if(APP.selectedVehicleId) {
+    immatEl.value=APP.selectedVehicleId;
+    modeleEl.value=APP.selectedVehicleId;
+  } else {
+    immatEl.value='';
+    modeleEl.value='';
+  }
+
+  if(statusEl) {
+    if(list.length===0) {
+      statusEl.textContent=APP.vehicles.length===0?"Ajoutez d'abord un véhicule":'Aucun véhicule pour ces filtres';
+    } else {
+      var status=list.length+(list.length>1?' véhicules':' véhicule');
+      if(blockedCount) status+=' · '+blockedCount+' indisponible'+(blockedCount>1?'s':'')+' (atelier)';
+      var sel=getVehicle(APP.selectedVehicleId);
+      if(sel && isResaVehicleAtelierBlocked(sel, dateStart, dateEnd, today)) {
+        status+=' · sélection en atelier';
+      }
+      statusEl.textContent=status;
+    }
+  }
 }
 
-function selectVeh(id) { APP.selectedVehicleId=id; renderVehSelector(); checkConflict(); }
+function selectVeh(id) {
+  APP.selectedVehicleId=id||null;
+  if(APP.selectedVehicleId) {
+    var v=getVehicle(APP.selectedVehicleId);
+    var dateStart=document.getElementById('resaStart').value;
+    var dateEnd=document.getElementById('resaEnd').value;
+    if(v && isResaVehicleAtelierBlocked(v, dateStart, dateEnd)) {
+      showToast('Véhicule indisponible (atelier)');
+    }
+  }
+  renderVehSelector();
+  checkConflict();
+}
 
 function eachDateInclusive(startStr, endStr, fn) {
   var cur=new Date(startStr+'T12:00:00');
@@ -6766,7 +6820,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.28').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.29').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
