@@ -1,0 +1,45 @@
+name: Supabase Keep-Alive
+
+# Ping quotidien de Postgres pour éviter la pause Free (inactivité 7 jours).
+# Nécessite les secrets repo : SUPABASE_URL, SUPABASE_ANON_KEY
+on:
+  schedule:
+    # Tous les jours à 07:00 UTC ≈ 08:00–09:00 Europe/Paris
+    - cron: '0 7 * * *'
+  workflow_dispatch: # lancement manuel depuis l’onglet Actions
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query Supabase (activité Postgres)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "::error::Secrets manquants : SUPABASE_URL et/ou SUPABASE_ANON_KEY"
+            exit 1
+          fi
+          # Requête PostgREST réelle (compte comme activité DB). Pas /auth/v1/health.
+          URL="${SUPABASE_URL%/}/rest/v1/app_settings?select=key&limit=1"
+          CODE=$(curl -sS -o /tmp/keepalive-body.txt -w "%{http_code}" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "Accept: application/json" \
+            "$URL")
+          echo "HTTP $CODE"
+          head -c 500 /tmp/keepalive-body.txt || true
+          echo
+          case "$CODE" in
+            200|206) echo "OK — projet pingé" ;;
+            *)
+              echo "::error::Échec keep-alive (HTTP $CODE)"
+              exit 1
+              ;;
+          esac
