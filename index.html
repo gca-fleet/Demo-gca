@@ -450,6 +450,7 @@ input[type="file"] { display: none; }
       <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Archives des prêts terminés (ZIP) synchronisées toutes les 15&nbsp;min vers le dossier «&nbsp;GCA Fleet Archives&nbsp;» sur le compte Google&nbsp;demo.gcamarseille@gmail.com.</p>
       <div id="driveAdminStatus" style="font-size:12px;font-weight:600;margin-bottom:10px;color:var(--gray)">—</div>
       <button class="btn btn-primary btn-full" type="button" onclick="refreshDriveArchiveStatus()">Actualiser le statut Drive</button>
+      <button class="btn btn-light btn-full" type="button" style="margin-top:8px" onclick="forceAppUpdate()">🔄 Forcer la mise à jour de l’app</button>
     </div>
   </div>
 
@@ -6383,6 +6384,30 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('./sw.js?v=2.7').catch(function(e) {
     console.warn('registerServiceWorker:', e);
+  });
+}
+
+function forceAppUpdate() {
+  showLoader('Mise à jour de l\'application...');
+  var tasks=[];
+  if ('caches' in window && caches.keys) {
+    tasks.push(
+      caches.keys().then(function(keys){
+        return Promise.all(keys.map(function(k){ return caches.delete(k); }));
+      }).catch(function(){})
+    );
+  }
+  if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+    tasks.push(
+      navigator.serviceWorker.getRegistrations().then(function(regs){
+        return Promise.all(regs.map(function(reg){ return reg.unregister(); }));
+      }).catch(function(){})
+    );
+  }
+  Promise.all(tasks).finally(function(){
+    var sep=window.location.search? '&':'?';
+    var next=window.location.pathname+window.location.search+sep+'forceUpdate='+Date.now()+window.location.hash;
+    window.location.replace(next);
   });
 }
 
