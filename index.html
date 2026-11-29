@@ -178,8 +178,8 @@ input, select, textarea { font-size: 16px !important; }
 .veh-card .card-header-actions { width:100%; }
 .veh-card .card-body { padding:10px 12px; background:white; }
 .veh-card .vehicle-indicators { display:flex; flex-direction:row; gap:6px; margin-bottom:8px; }
-.veh-card .vehicle-indicator { flex:1; padding:3px 4px; }
-.veh-card .vehicle-indicator-icon { display:none; }
+.veh-card .vehicle-indicator { flex:1; padding:3px 6px; }
+.veh-card .vehicle-indicator-icon { display:inline; font-size:11px; line-height:1; margin:0; flex-shrink:0; }
 .veh-card .vehicle-indicator-value { font-size:11px; font-weight:700; }
 .veh-card .vehicle-indicator-label { font-size:8px; letter-spacing:0.3px; margin-top:1px; }
 .veh-count-pill { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:24px; padding:0 8px; border-radius:999px; font-size:11px; font-weight:800; flex-shrink:0; }
@@ -846,7 +846,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.20 · 29/11/2026';
+var APP_VERSION = 'v2.21 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -5900,9 +5900,9 @@ function buildVehicleCardHtml(v, today) {
   var showAdBlue=vehicleNeedsAdBlue(v);
   var adblueDisplay=(v.adblue_actuel!=null)?v.adblue_actuel+'%':'-';
   var indicatorsHtml='<div class="vehicle-indicators">'+
-    '<div class="vehicle-indicator"><div class="vehicle-indicator-value">'+kmDisplay+'</div><div class="vehicle-indicator-label">Km</div></div>'+
-    '<div class="vehicle-indicator"><div class="vehicle-indicator-value">'+carbDisplay+'</div><div class="vehicle-indicator-label">Carb.</div></div>'+
-    (showAdBlue?'<div class="vehicle-indicator"><div class="vehicle-indicator-value">'+adblueDisplay+'</div><div class="vehicle-indicator-label">AdBlue</div></div>':'')+
+    '<div class="vehicle-indicator"><div class="vehicle-indicator-value"><span class="vehicle-indicator-icon">🔢</span> '+kmDisplay+'</div><div class="vehicle-indicator-label">Km</div></div>'+
+    '<div class="vehicle-indicator"><div class="vehicle-indicator-value"><span class="vehicle-indicator-icon">⛽</span> '+carbDisplay+'</div><div class="vehicle-indicator-label">Carb.</div></div>'+
+    (showAdBlue?'<div class="vehicle-indicator"><div class="vehicle-indicator-value"><span class="vehicle-indicator-icon">💧</span> '+adblueDisplay+'</div><div class="vehicle-indicator-label">AdBlue</div></div>':'')+
     '</div>';
 
   var datesHtml='';
@@ -6673,7 +6673,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.20').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.21').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
