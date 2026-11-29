@@ -168,13 +168,16 @@ input, select, textarea { font-size: 16px !important; }
 .veh-group-body > .card { margin-bottom:0; background:#FFFFFF; }
 .veh-card { background:white; }
 .veh-card .card-header { background:white; color:var(--dark); flex-direction:column; align-items:stretch; justify-content:flex-start; gap:10px; border-bottom:1px solid var(--gray-light); border-radius:var(--radius) var(--radius) 0 0; }
-.veh-card-top { display:flex; align-items:center; gap:12px; min-width:0; width:100%; }
+.veh-card-top { display:flex; align-items:flex-start; gap:12px; min-width:0; width:100%; }
 .veh-card-photo { width:64px; height:64px; border-radius:8px; object-fit:cover; background:white; border:1px solid var(--gray-light); flex-shrink:0; }
 .veh-card-photo.placeholder { object-fit:contain; }
 .veh-card-identity { flex:1; min-width:0; }
 .veh-card-immat { font-size:18px; font-weight:800; color:var(--dark); letter-spacing:0.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.2; }
 .veh-card-modele { font-size:13px; font-weight:600; color:#334155; margin-top:2px; word-break:break-word; line-height:1.25; }
 .veh-card-meta { font-size:11px; color:var(--gray); margin-top:2px; font-weight:500; }
+.veh-loan-badge { flex-shrink:0; margin-left:auto; max-width:42%; background:#FFF4ED; border:1px solid #FDBA74; border-radius:6px; padding:4px 7px; line-height:1.25; text-align:right; }
+.veh-loan-badge-line { font-size:10px; font-weight:600; color:#9A3412; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.veh-loan-badge-client { font-size:11px; font-weight:800; color:#7C2D12; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .veh-card .card-header-actions { width:100%; }
 .veh-card .card-body { padding:10px 12px; background:white; }
 .veh-card .vehicle-indicators { display:flex; flex-direction:row; gap:6px; margin-bottom:8px; }
@@ -856,7 +859,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.33 · 29/11/2026';
+var APP_VERSION = 'v2.34 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1174,6 +1177,12 @@ function assertCanEditRetour(r) {
 function uid() { return Date.now().toString(36) + Math.random().toString(36).substr(2,5); }
 function toDateStr(d) { var m=d.getMonth()+1,dd=d.getDate(); return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(dd<10?'0':'')+dd; }
 function formatDate(s) { if(!s) return ''; var p=s.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
+function formatDateShort(s) {
+  if(!s) return '';
+  var p=String(s).split('T')[0].split('-');
+  if(p.length<3) return s;
+  return p[2]+'/'+p[1]+'/'+String(p[0]).slice(-2);
+}
 function formatDateTime(iso) {
   if(!iso) return '';
   var d=new Date(iso);
@@ -1280,6 +1289,16 @@ function getResaStatus(r) {
   if(r.date_end<t) return 'past';
   if(r.date_start<=t) return 'active';
   return 'upcoming';
+}
+function getActiveLoanForVehicle(vehicleId, today) {
+  if(!vehicleId || !today) return null;
+  for(var i=0;i<APP.reservations.length;i++) {
+    var r=APP.reservations[i];
+    if(!r || r.vehicle_id!==vehicleId) continue;
+    if(isResaArchived(r)) continue;
+    if(r.date_start<=today && today<=r.date_end) return r;
+  }
+  return null;
 }
 
 var _confirmCallback=null;
@@ -6043,6 +6062,18 @@ function buildVehicleCardHtml(v, today) {
   }
 
   var photoClass='veh-card-photo'+(v.photo_url?'':' placeholder');
+  var activeLoan=getActiveLoanForVehicle(v.id, today);
+  var loanBadgeHtml='';
+  if(activeLoan) {
+    var loanClient=activeLoan.entreprise||'Client';
+    var loanUser=getVendeurDisplay(activeLoan.vendeur)||activeLoan.vendeur||'—';
+    loanBadgeHtml='<div class="veh-loan-badge" title="Prêt en cours">'+
+      '<div class="veh-loan-badge-line">Du '+formatDateShort(activeLoan.date_start)+'</div>'+
+      '<div class="veh-loan-badge-client">'+esc(loanClient)+'</div>'+
+      '<div class="veh-loan-badge-line">Par '+esc(loanUser)+'</div>'+
+      '<div class="veh-loan-badge-line">Au '+formatDateShort(activeLoan.date_end)+'</div>'+
+      '</div>';
+  }
   return '<div class="card veh-card">'+
     '<div class="card-header">'+
     '<div class="veh-card-top">'+
@@ -6051,7 +6082,7 @@ function buildVehicleCardHtml(v, today) {
     '<div class="veh-card-immat">'+esc(v.immat)+'</div>'+
     (v.modele?'<div class="veh-card-modele">'+esc(v.modele)+'</div>':'')+
     '<div class="veh-card-meta">'+resaCount+' réservation(s)</div>'+
-    '</div></div>'+
+    '</div>'+loanBadgeHtml+'</div>'+
     '<div class="card-header-actions">'+
     '<button class="btn btn-light btn-sm" onclick="openVehicleHistory(\''+v.id+'\')">🕒 Historique</button>'+
     '<button class="btn btn-light btn-sm" onclick="openVehicleDocs(\''+v.id+'\')">📄 Docs</button>'+
@@ -6816,7 +6847,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.33').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.34').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
