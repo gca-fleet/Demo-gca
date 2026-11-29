@@ -447,7 +447,7 @@ input[type="file"] { display: none; }
   <div class="card" style="margin-bottom:12px">
     <div class="card-body">
       <div class="section-title" style="margin-top:0">⚙️ Comptes administrateurs</div>
-      <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Les administrateurs voient toutes les fonctions admin sur la concession choisie à la connexion.</p>
+      <p style="font-size:11px;color:var(--gray);margin-bottom:8px">PIN en clair pour l’administrateur (Admin + Directeur). Le Directeur voit son PIN et ceux des agents/vendeurs, pas le PIN Administrateur.</p>
       <div id="adminsAdminList"></div>
     </div>
   </div>
@@ -670,7 +670,7 @@ input[type="file"] { display: none; }
           <option value="vendeur">Vendeur</option>
         </select>
       </div>
-      <div class="form-group"><label class="form-label">Code PIN</label><input type="password" inputmode="numeric" maxlength="6" class="form-input" id="vendorPin" placeholder="Code PIN (4 à 6 chiffres)"></div>
+      <div class="form-group"><label class="form-label">Code PIN</label><input type="text" inputmode="numeric" maxlength="6" class="form-input" id="vendorPin" placeholder="Code PIN (4 à 6 chiffres)" style="letter-spacing:2px;font-weight:700"></div>
       <input type="hidden" id="editVendorId">
       <button class="btn btn-primary btn-full" onclick="saveVendor()">Enregistrer</button>
     </div>
@@ -813,7 +813,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.12 · 29/11/2026';
+var APP_VERSION = 'v2.13 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -889,6 +889,17 @@ function canAccessReprises() { return APP.role!=='agent'; }
 function canDeleteSites() { return isSuperAdmin(); }
 function canDeleteVendors() { return isSuperAdmin(); }
 function canSeeAdminPin() { return isSuperAdmin(); }
+function canViewAdminAccountPin(account) {
+  if(isSuperAdmin()) return true;
+  if(isDirecteur()) {
+    var r=String((account&&account.role)||'').toLowerCase();
+    return r!=='admin' && r!=='administrateur';
+  }
+  return false;
+}
+function canEditAdminAccountPin(account) {
+  return isSuperAdmin();
+}
 function canSeeStorageNotifAdmin() { return isSuperAdmin(); }
 function canSeeGoogleDriveAdmin() { return isSuperAdmin(); }
 function canReceiveStoragePush() { return isSuperAdmin(); }
@@ -6278,7 +6289,6 @@ function renderAdminsAdminList() {
   if(!el) return;
   var admins=getAdmins();
   var html='';
-  var showPin=canSeeAdminPin();
   for(var i=0;i<admins.length;i++) {
     var a=admins[i];
     var roleLabel=a.role==='directeur'?'Directeur':'Administrateur';
@@ -6286,13 +6296,15 @@ function renderAdminsAdminList() {
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">'+
       '<div><div style="font-size:14px;font-weight:700">'+esc(adminDisplayName(a))+'</div>'+
       '<div style="font-size:11px;color:var(--gray)">'+esc(roleLabel)+'</div></div></div>';
-    if(showPin) {
+    if(canEditAdminAccountPin(a)) {
       html+='<div style="display:flex;gap:8px;align-items:center">'+
-        '<input type="password" inputmode="numeric" maxlength="6" class="form-input" id="adminPinEdit_'+esc(a.id)+'" value="'+esc(a.pin||'')+'" placeholder="PIN" style="max-width:120px">'+
+        '<input type="text" inputmode="numeric" maxlength="6" class="form-input" id="adminPinEdit_'+esc(a.id)+'" value="'+esc(a.pin||'')+'" placeholder="PIN" style="max-width:120px;letter-spacing:2px;font-weight:700">'+
         '<button class="btn btn-primary btn-sm" onclick="saveAdminAccountPin(\''+esc(a.id)+'\')">Enregistrer PIN</button>'+
         '</div>';
+    } else if(canViewAdminAccountPin(a)) {
+      html+='<div style="font-size:13px;font-weight:700;letter-spacing:2px">PIN : '+esc(a.pin||'—')+'</div>';
     } else {
-      html+='<div style="font-size:11px;color:var(--gray)">PIN géré par le super administrateur</div>';
+      html+='<div style="font-size:11px;color:var(--gray)">PIN Administrateur masqué</div>';
     }
     html+='</div>';
   }
@@ -6300,7 +6312,10 @@ function renderAdminsAdminList() {
 }
 
 function saveAdminAccountPin(adminId) {
-  if(!canSeeAdminPin()) { showAlert('Modification des PIN réservée au super administrateur.', '🔒'); return; }
+  var account=null;
+  var _admins=getAdmins();
+  for(var _i=0;_i<_admins.length;_i++) if(_admins[_i].id===adminId) { account=_admins[_i]; break; }
+  if(!canEditAdminAccountPin(account)) { showAlert('Modification des PIN réservée au super administrateur.', '🔒'); return; }
   var input=document.getElementById('adminPinEdit_'+adminId);
   var pin=input ? input.value.trim() : '';
   if(!pin||pin.length<4) { showAlert('Le code PIN doit contenir entre 4 et 6 chiffres.'); return; }
@@ -6551,7 +6566,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.11').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.13').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
