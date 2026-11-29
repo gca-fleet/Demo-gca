@@ -506,6 +506,7 @@ input[type="file"] { display: none; }
       <div class="section-title" style="margin-top:0">📁 Google Drive</div>
       <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Dépôt manuel : téléchargez les ZIP depuis Nettoyage, déposez-les dans le dossier «&nbsp;GCA Fleet Archives&nbsp;» (Drive), puis confirmez l’archivage dans l’app. Compte Google&nbsp;demo.gcamarseille@gmail.com.</p>
       <button class="btn btn-light btn-full" type="button" onclick="forceAppUpdate()">🔄 Forcer la mise à jour de l’app</button>
+      <p style="font-size:11px;color:var(--gray);margin:8px 0 0">Les mises à jour se synchronisent aussi automatiquement à l’ouverture et à chaque connexion.</p>
     </div>
   </div>
 
@@ -845,7 +846,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.24 · 29/11/2026';
+var APP_VERSION = 'v2.25 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1523,9 +1524,12 @@ function doLogin() {
   applyAdminVisibility();
   syncPlanningSiteFilterControl();
   syncVehicleSiteFilterControl();
-  loadAll();
-  updateHeaderOffset();
-  setTimeout(promptStorageNotificationsOnce, 600);
+  checkAndApplyAppUpdate({toast:true}).then(function(updating){
+    if(updating) return;
+    loadAll();
+    updateHeaderOffset();
+    setTimeout(promptStorageNotificationsOnce, 600);
+  });
 }
 
 function applyAdminVisibility() {
@@ -6691,9 +6695,20 @@ function downloadVehicleDoc(vehicleId, vkey, index) {
 var STORAGE_ALERT_PCT = 75;
 var _storageBarBusy=false;
 
+function localAppCacheName() {
+  var m = String(APP_VERSION || '').match(/v[\d.]+/);
+  return m ? ('gca-fleet-' + m[0]) : 'gca-fleet';
+}
+
+function rememberRunningAppVersion() {
+  try {
+    localStorage.setItem('daf_app_cache', localAppCacheName());
+  } catch (e) {}
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.24').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.25').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
@@ -6720,6 +6735,41 @@ function forceAppUpdate() {
     var next=window.location.pathname+window.location.search+sep+'forceUpdate='+Date.now()+window.location.hash;
     window.location.replace(next);
   });
+}
+
+/** Fetch remote sw.js CACHE name; force update if mismatch. Returns Promise resolving to true when updating. */
+function checkAndApplyAppUpdate(opts) {
+  opts = opts || {};
+  var toast = !!opts.toast;
+  var current = localAppCacheName();
+  rememberRunningAppVersion();
+  return fetch('./sw.js?check=' + Date.now(), { cache: 'no-store' })
+    .then(function(res) { return res.text(); })
+    .then(function(text) {
+      var m = String(text || '').match(/var\s+CACHE\s*=\s*['"]([^'"]+)['"]/);
+      var remote = m ? m[1] : null;
+      if (remote && remote !== current) {
+        try {
+          if (sessionStorage.getItem('daf_force_update_for') === remote) {
+            return false;
+          }
+          sessionStorage.setItem('daf_force_update_for', remote);
+        } catch (e) {}
+        if (toast) showToast('Nouvelle version détectée — mise à jour…');
+        forceAppUpdate();
+        return true;
+      }
+      try { sessionStorage.removeItem('daf_force_update_for'); } catch (e) {}
+      if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
+        navigator.serviceWorker.getRegistration().then(function(reg) {
+          if (reg && reg.update) reg.update();
+        }).catch(function(){});
+      }
+      return false;
+    })
+    .catch(function() {
+      return false;
+    });
 }
 
 function pushSupported() {
@@ -6984,9 +7034,12 @@ if(savedUser) {
   syncVehicleSiteFilterControl();
   // Charger settings (admins/sites) puis données filtrées
   loadSettingsForLogin().then(function(){
-    loadAll();
-    updateHeaderOffset();
-    setTimeout(promptStorageNotificationsOnce, 800);
+    return checkAndApplyAppUpdate({toast:false}).then(function(updating){
+      if(updating) return;
+      loadAll();
+      updateHeaderOffset();
+      setTimeout(promptStorageNotificationsOnce, 800);
+    });
   });
 }
 
@@ -7015,6 +7068,7 @@ window.addEventListener('orientationchange', function(){ setTimeout(updateHeader
   }
 })();
 registerServiceWorker();
+checkAndApplyAppUpdate({toast:false});
 </script>
 </body>
 </html>
