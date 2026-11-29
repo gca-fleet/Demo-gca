@@ -856,7 +856,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.32 · 29/11/2026';
+var APP_VERSION = 'v2.33 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1482,12 +1482,23 @@ function populateResaVendeurSelect(selectedValue) {
   var sel=document.getElementById('resaVendeur');
   var html='';
   var found=false;
-  var list=vendorsForSite(APP.site);
+  // Admin / directeur : tous les agents toutes concessions ; sinon agents du site courant
+  var list=APP.isAdmin
+    ? (APP.vendors||[]).slice().sort(function(a,b){
+        var pa=(a.prenom||'').localeCompare(b.prenom||'','fr',{sensitivity:'base'});
+        if(pa!==0) return pa;
+        var na=(a.nom||'').localeCompare(b.nom||'','fr',{sensitivity:'base'});
+        if(na!==0) return na;
+        return siteOf(a).localeCompare(siteOf(b),'fr',{sensitivity:'base'});
+      })
+    : vendorsForSite(APP.site);
   for(var i=0;i<list.length;i++) {
     var v=list[i];
     var fullName=((v.prenom||'')+' '+(v.nom||'')).trim();
+    if(!fullName) continue;
     if(fullName===selectedValue) found=true;
-    html+='<option value="'+esc(fullName)+'">'+esc(fullName)+'</option>';
+    var label=APP.isAdmin ? (fullName+' · '+siteOf(v)) : fullName;
+    html+='<option value="'+esc(fullName)+'">'+esc(label)+'</option>';
   }
   // Si la valeur sélectionnée (ancien vendeur texte libre ou admin) n'est pas dans la liste, l'ajouter pour ne pas la perdre
   if(selectedValue && !found) {
@@ -6805,7 +6816,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.32').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.33').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
