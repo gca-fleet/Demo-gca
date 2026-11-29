@@ -626,6 +626,7 @@ input[type="file"] { display: none; }
     <div class="modal-body">
       <div class="form-section">
         <div class="section-title">Véhicule</div>
+        <select class="form-input" id="resaSiteFilter" onchange="setResaSiteFilter(this.value)" style="margin-bottom:10px"></select>
         <div class="vehicle-selector" id="vehSelectorModal"></div>
         <div class="conflict-warn" id="conflictWarn">⚠️ Conflit avec une réservation existante</div>
       </div>
@@ -844,7 +845,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.26 · 29/11/2026';
+var APP_VERSION = 'v2.27 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -890,6 +891,7 @@ var APP = {
   docsFilter: 'all',
   vehicleGroupFilter: 'all',
   vehicleSiteFilter: 'current',
+  resaSiteFilter: 'current',
   collapsedVehicleGroups: {},
   collapsedSiteGroups: {},
   planningGroupFilter: 'all',
@@ -2045,6 +2047,33 @@ function setVehicleSiteFilter(val) {
   renderVehicleList();
 }
 
+function syncResaSiteFilterControl() {
+  var siteEl=document.getElementById('resaSiteFilter');
+  if(!siteEl) return;
+  siteEl.innerHTML=buildSiteFilterOptionsHtml();
+  siteEl.disabled=false;
+  var cur=resolveSiteFilterValue(APP.resaSiteFilter);
+  APP.resaSiteFilter=cur;
+  siteEl.value=cur;
+}
+
+function getResaSelectableVehicles() {
+  var siteFilter=resolveSiteFilterValue(APP.resaSiteFilter);
+  return (APP.vehicles||[]).filter(function(v){ return matchesSiteFilter(v, siteFilter); });
+}
+
+function setResaSiteFilter(val) {
+  APP.resaSiteFilter=resolveSiteFilterValue(val);
+  var list=getResaSelectableVehicles();
+  var stillVisible=false;
+  for(var i=0;i<list.length;i++) {
+    if(list[i].id===APP.selectedVehicleId) { stillVisible=true; break; }
+  }
+  if(!stillVisible) APP.selectedVehicleId=list.length>0?list[0].id:null;
+  renderVehSelector();
+  checkConflict();
+}
+
 function syncPlanningFilterControls() {
   syncPlanningSiteFilterControl();
   var groupEl=document.getElementById('planningGroupFilter');
@@ -2281,7 +2310,10 @@ function openNewResa() {
   document.getElementById('resaEntreprise').value='';
   document.getElementById('resaNote').value='';
   document.getElementById('conflictWarn').style.display='none';
-  APP.selectedVehicleId=APP.vehicles.length>0?APP.vehicles[0].id:null;
+  APP.resaSiteFilter=resolveSiteFilterValue(APP.vehicleSiteFilter||defaultSiteFilterForUser());
+  syncResaSiteFilterControl();
+  var list=getResaSelectableVehicles();
+  APP.selectedVehicleId=list.length>0?list[0].id:null;
   renderVehSelector();
   openModal('modalNewResa');
 }
@@ -2291,9 +2323,11 @@ function renderVehSelector() {
   var today=toDateStr(new Date());
   var dateStart=document.getElementById('resaStart').value;
   var dateEnd=document.getElementById('resaEnd').value;
+  var list=getResaSelectableVehicles();
+  var showSite=resolveSiteFilterValue(APP.resaSiteFilter)==='all';
 
-  for(var i=0;i<APP.vehicles.length;i++) {
-    var v=APP.vehicles[i], sel=v.id===APP.selectedVehicleId;
+  for(var i=0;i<list.length;i++) {
+    var v=list[i], sel=v.id===APP.selectedVehicleId;
     var blocked=false, blockReason='';
 
     if(v.atelier_debut && v.atelier_fin) {
@@ -2312,10 +2346,11 @@ function renderVehSelector() {
     html+='<div class="'+cardCls+'" onclick="'+(blocked?'showToast(\'Véhicule indisponible (atelier)\')':'selectVeh(\''+v.id+'\')')+'">'+
       '<div class="veh-immat">'+esc(v.immat)+'</div>'+
       '<div class="veh-label">'+(v.modele?esc(v.modele):'Véhicule '+(i+1))+'</div>'+
+      (showSite?'<div class="veh-label" style="margin-top:4px;color:var(--gray)">'+esc(siteOf(v))+'</div>':'')+
       (blocked?'<div class="atelier-badge">🔧 '+blockReason+'</div>':'')+
       '</div>';
   }
-  if(APP.vehicles.length===0) html='<div style="grid-column:span 2;text-align:center;color:var(--gray);font-size:12px;padding:16px">Ajoutez d\'abord un véhicule</div>';
+  if(list.length===0) html='<div style="grid-column:span 2;text-align:center;color:var(--gray);font-size:12px;padding:16px">'+(APP.vehicles.length===0?'Ajoutez d\'abord un véhicule':'Aucun véhicule pour cette concession')+'</div>';
   document.getElementById('vehSelectorModal').innerHTML=html;
 }
 
@@ -2444,13 +2479,13 @@ function doSaveResa(opts) {
 
   showLoader('Enregistrement...');
   var data={vehicle_id:vehicleId,date_start:dateStart,date_end:dateEnd,vendeur:vendeur,entreprise:entreprise,note:note};
+  var vehForResa=getVehicle(vehicleId);
+  data.site=vehForResa ? siteOf(vehForResa) : (APP.site||DEFAULT_SITE);
 
   var promise;
   if(editId) promise=sb.from('reservations').update(data).eq('id',editId);
   else {
-    data.site=APP.site||DEFAULT_SITE;
     data.photos_depart=[]; data.photos_retour=[]; data.photos_degradation=[];
-    var vehForResa=getVehicle(vehicleId);
     if(vehForResa) {
       if(vehForResa.kilometrage_actuel!=null) data.km_depart=vehForResa.kilometrage_actuel;
       if(vehForResa.carburant_actuel!=null) data.carburant_depart=vehForResa.carburant_actuel;
@@ -2799,6 +2834,9 @@ function editResa(id) {
   document.getElementById('modalResaTitle').textContent='Modifier réservation';
   document.getElementById('editResaId').value=id;
   APP.selectedVehicleId=r.vehicle_id;
+  var editVeh=getVehicle(r.vehicle_id);
+  APP.resaSiteFilter=editVeh ? siteOf(editVeh) : resolveSiteFilterValue(APP.vehicleSiteFilter||defaultSiteFilterForUser());
+  syncResaSiteFilterControl();
   document.getElementById('resaStart').value=r.date_start;
   document.getElementById('resaEnd').value=r.date_end;
   populateResaVendeurSelect(r.vendeur);
@@ -6691,7 +6729,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.26').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.27').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
