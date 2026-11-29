@@ -373,7 +373,6 @@ input[type="file"] { display: none; }
     <div class="form-group" style="margin-bottom:0">
       <select class="form-input" id="planningSiteFilter" onchange="setPlanningFilters()">
         <option value="all">Toutes les concessions</option>
-        <option value="current">Concession connectée</option>
       </select>
     </div>
     <div class="form-group" style="margin-bottom:0">
@@ -441,7 +440,6 @@ input[type="file"] { display: none; }
     <div class="form-group" style="margin-bottom:0">
       <select class="form-input" id="vehicleSiteFilter" onchange="setVehicleSiteFilter(this.value)">
         <option value="all">Toutes les concessions</option>
-        <option value="current">Concession connectée</option>
       </select>
     </div>
     <div class="form-group" style="margin-bottom:0">
@@ -846,7 +844,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.25 · 29/11/2026';
+var APP_VERSION = 'v2.26 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -953,8 +951,23 @@ function matchesSiteFilter(row, filter) {
 }
 function resolveSiteFilterValue(filter) {
   var f=filter||'current';
-  if(!APP.isAdmin) return 'current';
-  return f;
+  if(f==='current') f=normalizeSiteName(APP.site||DEFAULT_SITE);
+  if(f==='all') return 'all';
+  var n=normalizeSiteName(f);
+  var sites=getSites();
+  if(sites.indexOf(n)>=0) return n;
+  return normalizeSiteName(APP.site||DEFAULT_SITE);
+}
+function defaultSiteFilterForUser() {
+  return APP.isAdmin ? 'all' : normalizeSiteName(APP.site||DEFAULT_SITE);
+}
+function buildSiteFilterOptionsHtml() {
+  var sites=getSites();
+  var html='<option value="all">Toutes les concessions</option>';
+  for(var i=0;i<sites.length;i++) {
+    html+='<option value="'+esc(sites[i])+'">'+esc(sites[i])+'</option>';
+  }
+  return html;
 }
 function vendorsForSite(site) {
   var s=normalizeSiteName(site||APP.site||DEFAULT_SITE);
@@ -983,7 +996,7 @@ function isValidAdminPin(pin) {
 function updateHeaderSite() {
   var el=document.getElementById('headerSiteText');
   if(!el) return;
-  if(APP.isAdmin && resolveSiteFilterValue(APP.planningSiteFilter)==='all' && resolveSiteFilterValue(APP.vehicleSiteFilter)==='all') {
+  if(resolveSiteFilterValue(APP.planningSiteFilter)==='all' && resolveSiteFilterValue(APP.vehicleSiteFilter)==='all') {
     el.textContent='Toutes les concessions';
   } else {
     el.textContent=APP.site||DEFAULT_SITE;
@@ -1509,8 +1522,8 @@ function doLogin() {
   APP.isAdmin = isAdmin;
   var optSite=opt.getAttribute('data-site')||'';
   APP.site = isAdmin ? DEFAULT_SITE : (normalizeSiteName(optSite)||DEFAULT_SITE);
-  APP.planningSiteFilter = isAdmin ? 'all' : 'current';
-  APP.vehicleSiteFilter = isAdmin ? 'all' : 'current';
+  APP.planningSiteFilter = defaultSiteFilterForUser();
+  APP.vehicleSiteFilter = defaultSiteFilterForUser();
   localStorage.setItem('daf_user', name);
   localStorage.setItem('daf_is_admin', isAdmin?'1':'0');
   localStorage.setItem('daf_role', role);
@@ -1594,9 +1607,8 @@ function loadAll() {
 function loadVehicles() {
   return sb.from('vehicles').select('*').order('created_at').then(function(res){
     if(res.error) throw res.error;
-    var all = (res.data||[]).map(function(v){ return Object.assign({}, v, {site:siteOf(v)}); });
-    // Admin/directeur : toutes les concessions ; agents/vendeurs : site courant
-    APP.vehicles = APP.isAdmin ? all : all.filter(inCurrentSite);
+    // Toujours charger tous les véhicules ; le filtre concession s'applique à l'UI
+    APP.vehicles = (res.data||[]).map(function(v){ return Object.assign({}, v, {site:siteOf(v)}); });
   });
 }
 
@@ -1606,12 +1618,9 @@ function loadReservations() {
     var all = res.data || [];
     var vehicleIds = {};
     for(var i=0;i<APP.vehicles.length;i++) vehicleIds[APP.vehicles[i].id]=true;
+    // Toutes les réservations avec site / liées aux véhicules chargés (filtre UI ensuite)
     APP.reservations = all.filter(function(r){
-      if(APP.isAdmin) {
-        if(r.site) return true;
-        return !!vehicleIds[r.vehicle_id];
-      }
-      if(r.site) return inCurrentSite(r);
+      if(r.site) return true;
       return !!vehicleIds[r.vehicle_id];
     });
   });
@@ -2011,22 +2020,9 @@ function isDateReserved(dateStr, vehicleId) {
 function syncPlanningSiteFilterControl() {
   var siteEl=document.getElementById('planningSiteFilter');
   if(!siteEl) return;
-  var sites=getSites();
-  var html='';
-  if(APP.isAdmin) {
-    html='<option value="all">Toutes les concessions</option>'+
-         '<option value="current">Concession connectée</option>';
-    for(var i=0;i<sites.length;i++) {
-      html+='<option value="'+esc(sites[i])+'">'+esc(sites[i])+'</option>';
-    }
-  } else {
-    html='<option value="current">Concession connectée</option>';
-  }
-  siteEl.innerHTML=html;
-  siteEl.disabled=!APP.isAdmin;
+  siteEl.innerHTML=buildSiteFilterOptionsHtml();
+  siteEl.disabled=false;
   var cur=resolveSiteFilterValue(APP.planningSiteFilter);
-  if(!APP.isAdmin) cur='current';
-  else if(cur!=='current' && cur!=='all' && sites.indexOf(normalizeSiteName(cur))<0) cur='all';
   APP.planningSiteFilter=cur;
   siteEl.value=cur;
   updateHeaderSite();
@@ -2035,22 +2031,9 @@ function syncPlanningSiteFilterControl() {
 function syncVehicleSiteFilterControl() {
   var siteEl=document.getElementById('vehicleSiteFilter');
   if(!siteEl) return;
-  var sites=getSites();
-  var html='';
-  if(APP.isAdmin) {
-    html='<option value="all">Toutes les concessions</option>'+
-         '<option value="current">Concession connectée</option>';
-    for(var i=0;i<sites.length;i++) {
-      html+='<option value="'+esc(sites[i])+'">'+esc(sites[i])+'</option>';
-    }
-  } else {
-    html='<option value="current">Concession connectée</option>';
-  }
-  siteEl.innerHTML=html;
-  siteEl.disabled=!APP.isAdmin;
+  siteEl.innerHTML=buildSiteFilterOptionsHtml();
+  siteEl.disabled=false;
   var cur=resolveSiteFilterValue(APP.vehicleSiteFilter);
-  if(!APP.isAdmin) cur='current';
-  else if(cur!=='current' && cur!=='all' && sites.indexOf(normalizeSiteName(cur))<0) cur='all';
   APP.vehicleSiteFilter=cur;
   siteEl.value=cur;
   updateHeaderSite();
@@ -2071,7 +2054,7 @@ function syncPlanningFilterControls() {
 
   var users={};
   var siteFilter=resolveSiteFilterValue(APP.planningSiteFilter);
-  var vendorSource=APP.isAdmin && siteFilter==='all' ? (APP.vendors||[]) : vendorsForSite(siteFilter==='current'?(APP.site||DEFAULT_SITE):siteFilter);
+  var vendorSource=siteFilter==='all' ? (APP.vendors||[]) : vendorsForSite(siteFilter);
   for(var i=0;i<vendorSource.length;i++) {
     var v=vendorSource[i];
     var name=((v.prenom||'')+' '+(v.nom||'')).trim();
@@ -2106,7 +2089,7 @@ function setPlanningFilters() {
   var siteEl=document.getElementById('planningSiteFilter');
   var groupEl=document.getElementById('planningGroupFilter');
   var userEl=document.getElementById('planningUserFilter');
-  APP.planningSiteFilter=resolveSiteFilterValue(siteEl?siteEl.value:'current');
+  APP.planningSiteFilter=resolveSiteFilterValue(siteEl?siteEl.value:defaultSiteFilterForUser());
   APP.planningGroupFilter=groupEl?groupEl.value:'all';
   APP.planningUserFilter=userEl?userEl.value:'all';
   updateHeaderSite();
@@ -6708,7 +6691,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.25').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.26').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
@@ -7021,8 +7004,8 @@ if(savedUser) {
   APP.role=savedRole;
   APP.isAdmin=APP.role==='admin' || APP.role==='directeur';
   APP.site=normalizeSiteName(savedSite)||DEFAULT_SITE;
-  APP.planningSiteFilter=APP.isAdmin?'all':'current';
-  APP.vehicleSiteFilter=APP.isAdmin?'all':'current';
+  APP.planningSiteFilter=defaultSiteFilterForUser();
+  APP.vehicleSiteFilter=defaultSiteFilterForUser();
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('appHeader').style.display='block';
   document.getElementById('bottomNav').style.display='flex';
