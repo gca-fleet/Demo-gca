@@ -146,15 +146,37 @@ input, select, textarea { font-size: 16px !important; }
 .cal-day.past { color: #d1d5db; }
 .date-filter-chip { display:none; align-items:center; justify-content:space-between; gap:8px; background:#DBEAFE; color:#1E40AF; border-radius:10px; padding:8px 12px; margin-bottom:10px; font-size:12px; font-weight:600; }
 .date-filter-chip.show { display:flex; }
-.veh-group { margin-bottom:12px; }
-.veh-group-header { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:12px 14px; background:white; border:1px solid var(--gray-light); border-radius:var(--radius); box-shadow:var(--shadow); cursor:pointer; font:inherit; color:var(--dark); text-align:left; }
+.veh-accordion { display:flex; flex-direction:column; gap:14px; }
+.veh-site-group { background:white; border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; border:1px solid var(--gray-light); }
+.veh-site-group-header { display:flex; align-items:center; gap:12px; width:100%; padding:14px 16px; background:linear-gradient(135deg,#003087 0%,#0047AB 100%); border:none; cursor:pointer; font:inherit; color:white; text-align:left; }
+.veh-site-group-header:active { opacity:0.92; }
+.veh-site-group-icon { display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:10px; background:rgba(255,255,255,0.18); flex-shrink:0; }
+.veh-site-group-icon svg { width:20px; height:20px; stroke:white; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.veh-site-group-copy { flex:1; min-width:0; }
+.veh-site-group-title { font-size:15px; font-weight:800; color:white; letter-spacing:0.01em; }
+.veh-site-group-sub { font-size:11px; color:rgba(255,255,255,0.75); margin-top:2px; font-weight:500; }
+.veh-site-group-body { padding:12px; background:#F5F7FB; display:flex; flex-direction:column; gap:10px; }
+.veh-site-group.collapsed .veh-site-group-body { display:none; }
+.veh-group { background:white; border-radius:10px; border:1px solid var(--gray-light); overflow:hidden; box-shadow:0 1px 4px rgba(0,48,135,0.06); }
+.veh-group-header { display:flex; align-items:center; gap:10px; width:100%; padding:11px 12px 11px 14px; background:white; border:none; border-left:3px solid #E8601C; cursor:pointer; font:inherit; color:var(--dark); text-align:left; }
 .veh-group-header:active { background:var(--light); }
-.veh-group-title { font-size:14px; font-weight:700; }
+.veh-group-copy { flex:1; min-width:0; }
+.veh-group-title { font-size:13px; font-weight:700; color:var(--dark); }
 .veh-group-meta { font-size:11px; color:var(--gray); margin-top:2px; }
-.veh-group-chevron { font-size:16px; color:var(--blue); font-weight:700; flex-shrink:0; transition:transform 0.2s; }
-.veh-group.collapsed .veh-group-chevron { transform:rotate(-90deg); }
-.veh-group-body { margin-top:8px; }
+.veh-group-body { padding:10px; background:#FAFBFD; display:flex; flex-direction:column; gap:10px; }
 .veh-group.collapsed .veh-group-body { display:none; }
+.veh-group-body > .card { margin-bottom:0; }
+.veh-count-pill { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:24px; padding:0 8px; border-radius:999px; font-size:11px; font-weight:800; flex-shrink:0; }
+.veh-site-group-header .veh-count-pill { background:rgba(255,255,255,0.22); color:white; }
+.veh-group-header .veh-count-pill { background:#FFF0E8; color:#E8601C; }
+.veh-chevron { display:flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; flex-shrink:0; transition:transform 0.22s ease; }
+.veh-site-group-header .veh-chevron { background:rgba(255,255,255,0.16); }
+.veh-group-header .veh-chevron { background:#F0F4FA; }
+.veh-chevron svg { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+.veh-site-group-header .veh-chevron { color:white; }
+.veh-group-header .veh-chevron { color:#003087; }
+.veh-site-group.collapsed .veh-chevron,
+.veh-group.collapsed .veh-chevron { transform:rotate(-90deg); }
 
 /* ATELIER BADGE */
 .atelier-badge { display: inline-block; background: #94a3b8; color: white; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px; margin-top: 6px; }
@@ -179,9 +201,6 @@ input, select, textarea { font-size: 16px !important; }
 .echeances-required { background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; padding:12px; margin-bottom:12px; }
 .echeances-required .section-title { color:#991B1B; }
 .echeances-due { background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; padding:10px; }
-.veh-site-group { margin-bottom:16px; }
-.veh-site-group-header { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:12px 14px; background:#EFF6FF; border:1px solid #BFDBFE; border-radius:var(--radius); cursor:pointer; font:inherit; color:var(--dark); text-align:left; margin-bottom:8px; }
-.veh-site-group-title { font-size:14px; font-weight:800; color:var(--blue); }
 .role-badge { display:inline-block; font-size:10px; font-weight:700; padding:2px 7px; border-radius:20px; background:#DBEAFE; color:#1E40AF; margin-left:6px; }
 .role-badge.agent { background:#FEF3C7; color:#92400E; }
 .role-badge.vendeur { background:#D1FAE5; color:#065F46; }
@@ -813,7 +832,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.14 · 29/11/2026';
+var APP_VERSION = 'v2.15 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -5867,6 +5886,13 @@ function buildVehicleCardHtml(v, today) {
     '</div></div>';
 }
 
+function vehAccordionChevron() {
+  return '<span class="veh-chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg></span>';
+}
+function vehSiteIcon() {
+  return '<span class="veh-site-group-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg></span>';
+}
+
 function renderVehicleList() {
   var html='';
   syncVehicleSiteFilterControl();
@@ -5904,17 +5930,22 @@ function renderVehicleList() {
   if(!APP.collapsedVehicleGroups) APP.collapsedVehicleGroups={};
   if(!APP.collapsedSiteGroups) APP.collapsedSiteGroups={};
 
+  html+='<div class="veh-accordion">';
   for(var sIdx=0;sIdx<sitesToShow.length;sIdx++) {
     var siteName=sitesToShow[sIdx];
     var siteVehicles=bySite[siteName]||[];
     if(!siteVehicles.length) continue;
     var siteCollapsed=!!APP.collapsedSiteGroups[siteName];
+    var siteCountLabel=siteVehicles.length+' véhicule'+(siteVehicles.length>1?'s':'');
     html+='<div class="veh-site-group'+(siteCollapsed?' collapsed':'')+'">';
     html+='<button type="button" class="veh-site-group-header" onclick="toggleSiteGroup(decodeURIComponent(\''+encodeURIComponent(siteName)+'\'))">';
-    html+='<div><div class="veh-site-group-title">'+esc(siteName)+'</div>';
-    html+='<div class="veh-group-meta">'+siteVehicles.length+' véhicule'+(siteVehicles.length>1?'s':'')+(siteCollapsed?' · replié':'')+'</div></div>';
-    html+='<span class="veh-group-chevron">▼</span></button>';
-    if(siteCollapsed) { html+='</div>'; continue; }
+    html+=vehSiteIcon();
+    html+='<div class="veh-site-group-copy"><div class="veh-site-group-title">'+esc(siteName)+'</div>';
+    html+='<div class="veh-site-group-sub">Concession · '+siteCountLabel+'</div></div>';
+    html+='<span class="veh-count-pill">'+siteVehicles.length+'</span>';
+    html+=vehAccordionChevron();
+    html+='</button>';
+    html+='<div class="veh-site-group-body">';
 
     var byGroup={};
     for(var vi0=0;vi0<siteVehicles.length;vi0++) {
@@ -5940,17 +5971,21 @@ function renderVehicleList() {
       if(!groupVehicles.length) continue;
       var collapseKey=siteName+'||'+groupName;
       var collapsed=!!APP.collapsedVehicleGroups[collapseKey];
+      var groupCountLabel=groupVehicles.length+' véhicule'+(groupVehicles.length>1?'s':'');
       html+='<div class="veh-group'+(collapsed?' collapsed':'')+'">';
       html+='<button type="button" class="veh-group-header" onclick="toggleVehicleGroup(decodeURIComponent(\''+encodeURIComponent(collapseKey)+'\'))">';
-      html+='<div><div class="veh-group-title">'+esc(groupName)+'</div>';
-      html+='<div class="veh-group-meta">'+groupVehicles.length+' véhicule'+(groupVehicles.length>1?'s':'')+(collapsed?' · replié':'')+'</div></div>';
-      html+='<span class="veh-group-chevron">▼</span></button>';
+      html+='<div class="veh-group-copy"><div class="veh-group-title">'+esc(groupName)+'</div>';
+      html+='<div class="veh-group-meta">'+groupCountLabel+'</div></div>';
+      html+='<span class="veh-count-pill">'+groupVehicles.length+'</span>';
+      html+=vehAccordionChevron();
+      html+='</button>';
       html+='<div class="veh-group-body">';
       for(var vi=0;vi<groupVehicles.length;vi++) html+=buildVehicleCardHtml(groupVehicles[vi], today);
       html+='</div></div>';
     }
-    html+='</div>';
+    html+='</div></div>';
   }
+  html+='</div>';
 
   document.getElementById('vehicleList').innerHTML=html;
 }
@@ -6568,7 +6603,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.14').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.15').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
