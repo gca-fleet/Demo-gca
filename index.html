@@ -813,7 +813,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.13 · 29/11/2026';
+var APP_VERSION = 'v2.14 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -6341,9 +6341,11 @@ function saveAdminAccountPin(adminId) {
 function renderVendorList() {
   var html='';
   var list=(APP.vendors||[]).slice().sort(function(a,b){
-    var sa=siteOf(a).localeCompare(siteOf(b),'fr');
-    if(sa!==0) return sa;
-    return ((a.prenom||'')+' '+(a.nom||'')).localeCompare((b.prenom||'')+' '+(b.nom||''),'fr');
+    var pa=(a.prenom||'').localeCompare(b.prenom||'','fr',{sensitivity:'base'});
+    if(pa!==0) return pa;
+    var na=(a.nom||'').localeCompare(b.nom||'','fr',{sensitivity:'base'});
+    if(na!==0) return na;
+    return siteOf(a).localeCompare(siteOf(b),'fr',{sensitivity:'base'});
   });
   if(list.length===0) {
     html='<div class="empty-state"><div class="empty-icon">👤</div><div class="empty-text">Aucun agent / vendeur</div><div class="empty-sub">Ajoutez les comptes DAF Trucks de toutes les concessions</div></div>';
@@ -6566,7 +6568,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.13').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.14').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
