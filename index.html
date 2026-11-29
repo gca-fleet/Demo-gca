@@ -13,7 +13,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<link rel="manifest" href="manifest.webmanifest?v=2.4">
+<link rel="manifest" href="manifest.webmanifest?v=2.5">
 <title>GCA Trucks – DAF Fleet</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -433,6 +433,15 @@ input[type="file"] { display: none; }
     </div>
   </div>
 
+  <div class="card" style="margin-bottom:12px">
+    <div class="card-body">
+      <div class="section-title" style="margin-top:0">🔔 Notifications stockage</div>
+      <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Alertes push lorsque le stockage atteint 75&nbsp;% (même application fermée). Sur iPhone, ajoutez l’app à l’écran d’accueil (PWA).</p>
+      <div id="pushNotifStatus" style="font-size:12px;font-weight:600;margin-bottom:10px;color:var(--gray)">—</div>
+      <button class="btn btn-primary btn-full" type="button" onclick="enableStoragePushFromButton()">Activer les notifications stockage</button>
+    </div>
+  </div>
+
   <div class="section-title">Agents DAF Trucks — <span id="vendorSiteLabel"></span></div>
   <div id="vendorList"></div>
 </div>
@@ -755,8 +764,9 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.4 · 29/11/2026';
+var APP_VERSION = 'v2.5 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
+var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
 // =============================================
 // CONFIG SUPABASE
@@ -5742,6 +5752,7 @@ function storagePathFromUrl(url) {
 // ADMINISTRATION (sites + admins + agents)
 // =============================================
 function renderVendorPage() {
+  refreshPushNotifStatus();
   renderSitesAdminList();
   renderAdminsAdminList();
   var label=document.getElementById('vendorSiteLabel');
@@ -6057,47 +6068,149 @@ function downloadVehicleDoc(vehicleId, vkey, index) {
 }
 
 // =============================================
-// STORAGE BAR + NOTIFICATIONS
+// STORAGE BAR + NOTIFICATIONS (Web Push)
 // =============================================
 var STORAGE_ALERT_PCT = 75;
 var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.5').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
 
-function notificationsSupported() {
-  return typeof Notification !== 'undefined';
+function pushSupported() {
+  return ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
 }
 
-function ensureStorageNotificationPermission(requestPrompt) {
-  if (!notificationsSupported()) return Promise.resolve(false);
-  if (Notification.permission === 'granted') return Promise.resolve(true);
-  if (Notification.permission === 'denied') return Promise.resolve(false);
-  if (!requestPrompt) return Promise.resolve(false);
-  return Notification.requestPermission().then(function(p) {
-    return p === 'granted';
+function isStandalonePwa() {
+  if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+  return !!window.navigator.standalone;
+}
+
+function urlBase64ToUint8Array(base64String) {
+  var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  var raw = window.atob(base64);
+  var out = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function updatePushNotifStatus(text, color) {
+  var el = document.getElementById('pushNotifStatus');
+  if (!el) return;
+  el.textContent = text || '—';
+  if (color) el.style.color = color;
+}
+
+function refreshPushNotifStatus() {
+  if (!pushSupported()) {
+    updatePushNotifStatus('Non supporté sur ce navigateur.', 'var(--gray)');
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    updatePushNotifStatus('Notifications bloquées — autorisez-les dans les réglages du navigateur.', '#DC2626');
+    return;
+  }
+  if (!isStandalonePwa() && /iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    updatePushNotifStatus('Sur iPhone : ouvrez via l’icône « Ajouter à l’écran d’accueil » pour les alertes en arrière-plan.', 'var(--orange)');
+  }
+  navigator.serviceWorker.ready.then(function(reg) {
+    return reg.pushManager.getSubscription();
+  }).then(function(sub) {
+    if (sub) {
+      updatePushNotifStatus('✅ Alertes stockage actives (push enregistré).', '#059669');
+    } else if (Notification.permission === 'granted') {
+      updatePushNotifStatus('Permission accordée — appuyez sur le bouton pour finaliser l’abonnement.', 'var(--blue)');
+    } else {
+      updatePushNotifStatus('Non activé — bouton ci-dessous pour s’abonner aux alertes ≥ 75 %.', 'var(--gray)');
+    }
+  }).catch(function() {
+    updatePushNotifStatus('Service worker indisponible.', 'var(--gray)');
+  });
+}
+
+function savePushSubscription(subscription) {
+  var json = subscription.toJSON();
+  var keys = json.keys || {};
+  return sb.from('push_subscriptions').upsert({
+    endpoint: json.endpoint,
+    p256dh: keys.p256dh,
+    auth: keys.auth,
+    user_label: APP.user || null,
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'endpoint' }).then(function(res) {
+    if (res.error) throw res.error;
+    refreshPushNotifStatus();
+    return true;
+  });
+}
+
+function subscribeStoragePush() {
+  if (!APP.isAdmin) return Promise.resolve(false);
+  if (!pushSupported()) return Promise.resolve(false);
+  return navigator.serviceWorker.ready.then(function(reg) {
+    return Notification.requestPermission().then(function(perm) {
+      if (perm !== 'granted') {
+        refreshPushNotifStatus();
+        return false;
+      }
+      var appServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+      return reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey
+      }).then(savePushSubscription);
+    });
+  });
+}
+
+function enableStoragePushFromButton() {
+  if (!APP.isAdmin) { showToast('Réservé aux administrateurs'); return; }
+  if (!pushSupported()) {
+    showAlert('Les notifications push ne sont pas disponibles sur cet appareil ou navigateur.');
+    return;
+  }
+  navigator.serviceWorker.ready.then(function(reg) {
+    Notification.requestPermission().then(function(perm) {
+      if (perm !== 'granted') {
+        refreshPushNotifStatus();
+        showToast('Notifications refusées');
+        return;
+      }
+      var appServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+      reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey
+      }).then(savePushSubscription).then(function(ok) {
+        if (ok) showToast('✅ Alertes stockage activées');
+      }).catch(function(e) {
+        console.error('enableStoragePushFromButton:', e);
+        showToast('Erreur lors de l’abonnement push');
+        refreshPushNotifStatus();
+      });
+    });
   });
 }
 
 function promptStorageNotificationsOnce() {
   if (!APP.isAdmin) return;
-  if (!notificationsSupported()) return;
+  if (!pushSupported()) return;
   if (Notification.permission !== 'default') return;
   if (localStorage.getItem('daf_notif_prompted') === '1') return;
   localStorage.setItem('daf_notif_prompted', '1');
   showConfirm(
-    'Activer les notifications pour être alerté lorsque le stockage atteint 75 % ?',
+    'Activer les notifications push pour être alerté lorsque le stockage atteint 75 % (même app fermée) ?',
     {
       icon: '🔔',
       cancelLabel: 'PLUS TARD',
       confirmLabel: 'ACTIVER',
       danger: false,
       onConfirm: function() {
-        ensureStorageNotificationPermission(true);
+        subscribeStoragePush().then(function(ok) {
+          if (ok) showToast('✅ Alertes stockage activées');
+        });
       }
     }
   );
@@ -6105,20 +6218,16 @@ function promptStorageNotificationsOnce() {
 
 function showStorageFullNotification(pct, usedMB) {
   if (!APP.isAdmin) return;
-  if (!notificationsSupported() || Notification.permission !== 'granted') return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   var title = 'GCA Fleet — Stockage';
   var body = 'Stockage à ' + Math.round(pct) + ' % — ' + formatStorageMB(usedMB) + ' Mo utilisés sur 1 Go.';
-  var opts = { body: body, icon: './icon-192.png', tag: 'gca-storage-alert', renotify: true };
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.ready.then(function(reg) {
-      if (reg.showNotification) reg.showNotification(title, opts);
-      else try { new Notification(title, opts); } catch (e) {}
-    }).catch(function() {
-      try { new Notification(title, opts); } catch (e) {}
-    });
-  } else {
+  var opts = { body: body, icon: './icon-192.png', tag: 'gca-storage-alert-local', renotify: true };
+  navigator.serviceWorker.ready.then(function(reg) {
+    if (reg.showNotification) reg.showNotification(title, opts);
+    else try { new Notification(title, opts); } catch (e) {}
+  }).catch(function() {
     try { new Notification(title, opts); } catch (e) {}
-  }
+  });
 }
 
 function maybeAlertStorageThreshold(pct, usedMB) {
