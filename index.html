@@ -161,11 +161,23 @@ input, select, textarea { font-size: 16px !important; }
 .veh-group-header { display:flex; align-items:center; gap:10px; width:100%; padding:11px 12px; background:#E8601C; border:none; cursor:pointer; font:inherit; color:white; text-align:left; }
 .veh-group-header:active { opacity:0.92; }
 .veh-group-copy { flex:1; min-width:0; }
-.veh-group-title { font-size:13px; font-weight:700; color:white; }
+.veh-group-title { font-size:16px; font-weight:800; color:white; }
 .veh-group-meta { font-size:11px; color:rgba(255,255,255,0.8); margin-top:2px; }
 .veh-group-body { padding:10px; background:#FFFFFF; display:flex; flex-direction:column; gap:10px; }
 .veh-group.collapsed .veh-group-body { display:none; }
 .veh-group-body > .card { margin-bottom:0; background:#FFFFFF; }
+.veh-card .card-body { padding:10px 12px; }
+.veh-card-photo { width:56px; height:56px; border-radius:8px; object-fit:cover; background:white; border:1px solid var(--gray-light); flex-shrink:0; margin-right:10px; }
+.veh-card-photo.placeholder { object-fit:contain; }
+.veh-card-identity { flex:1; min-width:0; }
+.veh-card-immat { font-size:17px; font-weight:800; color:var(--dark); letter-spacing:0.02em; word-break:break-word; line-height:1.2; }
+.veh-card-modele { font-size:13px; font-weight:600; color:var(--dark); margin-top:2px; word-break:break-word; line-height:1.25; }
+.veh-card-meta { font-size:11px; color:var(--gray); margin-top:2px; font-weight:500; }
+.veh-card .vehicle-indicators { gap:6px; margin-bottom:8px; }
+.veh-card .vehicle-indicator { padding:5px 4px; }
+.veh-card .vehicle-indicator-icon { font-size:12px; margin-bottom:1px; }
+.veh-card .vehicle-indicator-value { font-size:12px; font-weight:700; }
+.veh-card .vehicle-indicator-label { font-size:8px; letter-spacing:0.3px; margin-top:1px; }
 .veh-count-pill { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:24px; padding:0 8px; border-radius:999px; font-size:11px; font-weight:800; flex-shrink:0; }
 .veh-site-group-header .veh-count-pill,
 .veh-group-header .veh-count-pill { background:rgba(255,255,255,0.22); color:white; }
@@ -830,7 +842,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.18 · 29/11/2026';
+var APP_VERSION = 'v2.19 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -5872,7 +5884,6 @@ function toggleVehicleGroup(groupKey) {
 }
 
 function buildVehicleCardHtml(v, today) {
-  var groupe=getVehicleGroup(v);
   var resaCount=APP.reservations.filter(function(r){return r.vehicle_id===v.id;}).length;
   var docsHtml='';
   for(var k=0;k<VEH_DOCS.length;k++) {
@@ -5880,30 +5891,26 @@ function buildVehicleCardHtml(v, today) {
     docsHtml+='<span class="doc-chip '+(getDocFiles(v,vkey).length>0?'ok':'missing')+'">'+VEH_DOCS[k]+'</span>';
   }
 
-  var infoHtml='';
-  infoHtml+='<div class="info-row"><span class="info-label">Groupe</span><span class="info-value">'+esc(groupe)+'</span></div>';
-  if(v.modele) infoHtml+='<div class="info-row"><span class="info-label">Modèle</span><span class="info-value">'+esc(v.modele)+'</span></div>';
-
   var kmDisplay=(v.kilometrage_actuel!=null)?v.kilometrage_actuel.toLocaleString('fr-FR')+' km':'-';
   var carbDisplay=(v.carburant_actuel!=null)?v.carburant_actuel+'%':'-';
   var showAdBlue=vehicleNeedsAdBlue(v);
   var adblueDisplay=(v.adblue_actuel!=null)?v.adblue_actuel+'%':'-';
   var indicatorsHtml='<div class="vehicle-indicators" style="grid-template-columns:'+(showAdBlue?'1fr 1fr 1fr':'1fr 1fr')+'">'+
-    '<div class="vehicle-indicator"><div class="vehicle-indicator-icon">🔢</div><div class="vehicle-indicator-value">'+kmDisplay+'</div><div class="vehicle-indicator-label">Kilométrage</div></div>'+
-    '<div class="vehicle-indicator"><div class="vehicle-indicator-icon">⛽</div><div class="vehicle-indicator-value">'+carbDisplay+'</div><div class="vehicle-indicator-label">Carburant</div></div>'+
+    '<div class="vehicle-indicator"><div class="vehicle-indicator-icon">🔢</div><div class="vehicle-indicator-value">'+kmDisplay+'</div><div class="vehicle-indicator-label">Km</div></div>'+
+    '<div class="vehicle-indicator"><div class="vehicle-indicator-icon">⛽</div><div class="vehicle-indicator-value">'+carbDisplay+'</div><div class="vehicle-indicator-label">Carb.</div></div>'+
     (showAdBlue?'<div class="vehicle-indicator"><div class="vehicle-indicator-icon">💧</div><div class="vehicle-indicator-value">'+adblueDisplay+'</div><div class="vehicle-indicator-label">AdBlue</div></div>':'')+
     '</div>';
 
   var datesHtml='';
   if(vehicleNeedsRegulatoryDates(v)) {
     var dueWrap=hasEcheanceDue(v)?'echeances-due':'';
-    datesHtml='<div class="'+dueWrap+'" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--gray-light)">'+
-      '<div style="font-size:12px;font-weight:700;margin-bottom:8px;color:'+(hasEcheanceDue(v)?'#991B1B':'var(--dark)')+'">Échéances'+(hasEcheanceDue(v)?' ⚠':'')+'</div>'+
-      '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Contrôle technique *</label>'+
+    datesHtml='<div class="'+dueWrap+'" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--gray-light)">'+
+      '<div style="font-size:12px;font-weight:700;margin-bottom:6px;color:'+(hasEcheanceDue(v)?'#991B1B':'var(--dark)')+'">Échéances'+(hasEcheanceDue(v)?' ⚠':'')+'</div>'+
+      '<div class="form-group" style="margin-bottom:6px"><label class="form-label">Contrôle technique *</label>'+
       '<input type="date" class="form-input" value="'+(v.date_controle_technique||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_controle_technique\',this.value)"></div>'+
-      '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Chronotachygraphe *</label>'+
+      '<div class="form-group" style="margin-bottom:6px"><label class="form-label">Chronotachygraphe *</label>'+
       '<input type="date" class="form-input" value="'+(v.date_chronotachygraphe||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_chronotachygraphe\',this.value)"></div>'+
-      '<div class="form-group" style="margin-bottom:8px"><label class="form-label">Révision (date)</label>'+
+      '<div class="form-group" style="margin-bottom:6px"><label class="form-label">Révision (date)</label>'+
       '<input type="date" class="form-input" value="'+(v.date_revision||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_revision\',this.value)"></div>'+
       '<div class="form-group" style="margin-bottom:0"><label class="form-label">Révision (km)</label>'+
       '<input type="number" class="form-input" value="'+(v.revision_km!=null?v.revision_km:'')+'" onchange="saveVehicleRevisionKm(\''+v.id+'\',this.value)"></div>'+
@@ -5913,26 +5920,30 @@ function buildVehicleCardHtml(v, today) {
   var atelierHtml='';
   var inAtelier=isVehicleInAtelier(v, today);
   if(inAtelier) {
-    atelierHtml='<div class="atelier-banner">🔧 Indisponible (atelier) du '+formatDate(v.atelier_debut.split('T')[0])+' au '+formatDate(v.atelier_fin.split('T')[0])+(v.motif_blocage?' — '+esc(v.motif_blocage):'')+'</div>';
+    atelierHtml='<div class="atelier-banner" style="margin-top:6px">🔧 Indisponible (atelier) du '+formatDate(v.atelier_debut.split('T')[0])+' au '+formatDate(v.atelier_fin.split('T')[0])+(v.motif_blocage?' — '+esc(v.motif_blocage):'')+'</div>';
   } else if(v.atelier_debut && v.atelier_fin && v.atelier_fin.split('T')[0]>=today) {
-    atelierHtml='<div class="atelier-banner">🔧 Atelier programmé : '+formatDate(v.atelier_debut.split('T')[0])+' → '+formatDate(v.atelier_fin.split('T')[0])+(v.motif_blocage?' — '+esc(v.motif_blocage):'')+'</div>';
+    atelierHtml='<div class="atelier-banner" style="margin-top:6px">🔧 Atelier programmé : '+formatDate(v.atelier_debut.split('T')[0])+' → '+formatDate(v.atelier_fin.split('T')[0])+(v.motif_blocage?' — '+esc(v.motif_blocage):'')+'</div>';
   }
 
-  return '<div class="card">'+
+  var photoClass='veh-card-photo'+(v.photo_url?'':' placeholder');
+  return '<div class="card veh-card">'+
     '<div class="card-header">'+
-    '<img src="'+(v.photo_url||LOGO_B64)+'" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:'+(v.photo_url?'cover':'contain')+';background:white;border:1px solid var(--gray-light);flex-shrink:0;margin-right:10px">'+
-    '<div style="flex:1;min-width:0"><div class="card-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(v.immat)+'</div><div class="card-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(v.modele?esc(v.modele)+' · ':'')+resaCount+' réservation(s)</div></div>'+
+    '<img src="'+(v.photo_url||LOGO_B64)+'" alt="" class="'+photoClass+'">'+
+    '<div class="veh-card-identity">'+
+    '<div class="veh-card-immat">'+esc(v.immat)+'</div>'+
+    (v.modele?'<div class="veh-card-modele">'+esc(v.modele)+'</div>':'')+
+    '<div class="veh-card-meta">'+resaCount+' réservation(s)</div>'+
+    '</div>'+
     '<div class="card-header-actions">'+
     '<button class="btn btn-light btn-sm" onclick="openVehicleHistory(\''+v.id+'\')">🕒 Historique</button>'+
     '<button class="btn btn-light btn-sm" onclick="openVehicleDocs(\''+v.id+'\')">📄 Docs</button>'+
     (APP.isAdmin?'<button class="btn btn-light btn-sm" onclick="editVehicle(\''+v.id+'\')">✏️</button>':'')+'</div></div>'+
     '<div class="card-body">'+
     indicatorsHtml+
-    infoHtml+
     datesHtml+
-    '<div class="docs-chips" style="margin-top:8px">'+docsHtml+'</div>'+
+    '<div class="docs-chips" style="margin-top:6px">'+docsHtml+'</div>'+
     atelierHtml+
-    (APP.isAdmin?'<button class="btn btn-danger btn-sm" style="margin-top:10px;width:100%" onclick="deleteVehicle(\''+v.id+'\')">🗑️ Supprimer</button>':'')+
+    (APP.isAdmin?'<button class="btn btn-danger btn-sm" style="margin-top:8px;width:100%" onclick="deleteVehicle(\''+v.id+'\')">🗑️ Supprimer</button>':'')+
     '</div></div>';
 }
 
@@ -6657,7 +6668,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.18').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.19').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
