@@ -719,9 +719,9 @@ input[type="file"] { display: none; }
       <button class="modal-close" onclick="closeModal('modalVehicle')">✕</button>
     </div>
     <div class="modal-body">
-      <div class="form-group"><label class="form-label">Immatriculation</label><input type="text" class="form-input" id="vehImmat" placeholder="AB-123-CD" style="text-transform:uppercase;font-size:18px;font-weight:700;letter-spacing:2px"></div>
-      <div class="form-group"><label class="form-label">Modèle</label><input type="text" class="form-input" id="vehModele" placeholder="ex: XF 480"></div>
-      <div class="form-group"><label class="form-label">Groupe</label>
+      <div class="form-group"><label class="form-label">Immatriculation *</label><input type="text" class="form-input" id="vehImmat" placeholder="AB-123-CD" style="text-transform:uppercase;font-size:18px;font-weight:700;letter-spacing:2px"></div>
+      <div class="form-group"><label class="form-label">Modèle *</label><input type="text" class="form-input" id="vehModele" placeholder="ex: XF 480"></div>
+      <div class="form-group"><label class="form-label">Groupe *</label>
         <select class="form-input" id="vehGroupe" onchange="syncVehicleEcheancesVisibility()">
           <option value="Tracteurs de démonstration">Tracteurs de démonstration</option>
           <option value="Tracteurs relais">Tracteurs relais</option>
@@ -731,7 +731,8 @@ input[type="file"] { display: none; }
       </div>
       <div class="section-title">Photo & présentation</div>
       <div class="form-group">
-        <label class="form-label">Photo du véhicule</label>
+        <label class="form-label">Photo *</label>
+        <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Une photo du véhicule est obligatoire pour enregistrer.</p>
         <div id="vehPhotoPreviewWrap" style="display:none;margin-bottom:8px">
           <img id="vehPhotoPreview" src="" alt="" style="width:100%;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--gray-light)">
         </div>
@@ -739,10 +740,10 @@ input[type="file"] { display: none; }
         <input type="file" id="vehPhotoInput" accept="image/*" style="display:none" onchange="previewVehiclePhoto(this)">
         <input type="hidden" id="vehPhotoUrl">
       </div>
-      <div class="form-group"><label class="form-label">Note commerciale</label>
+      <div class="form-group"><label class="form-label">Note commerciale *</label>
         <textarea class="form-input" id="vehNote" rows="3" placeholder="ex: Idéal pour démonstration longue distance, faible consommation, cabine confort XXL..."></textarea>
       </div>
-      <div class="form-group"><label class="form-label">Kilométrage actuel</label><input type="number" class="form-input" id="vehKm" placeholder="0"></div>
+      <div class="form-group"><label class="form-label">Kilométrage actuel *</label><input type="number" class="form-input" id="vehKm" placeholder="0"></div>
       <div id="vehEcheancesBlock" class="echeances-required">
         <div class="section-title">Échéances</div>
         <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Obligatoires hors tracteurs de démonstration. CT et Chrono requis ; révision = date et/ou km.</p>
@@ -847,7 +848,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.22 · 29/11/2026';
+var APP_VERSION = 'v2.23 · 29/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -922,6 +923,9 @@ function isDirecteur() { return APP.role==='directeur'; }
 function canAccessReprises() { return APP.role!=='agent'; }
 function canDeleteSites() { return isSuperAdmin(); }
 function canDeleteVendors() { return isSuperAdmin(); }
+function canAddVehicle() { return !!APP.user; }
+function canEditVehicle() { return !!APP.isAdmin; }
+function canDeleteVehicle() { return !!APP.isAdmin; }
 function canSeeAdminPin() { return isSuperAdmin(); }
 function canViewAdminAccountPin(account) {
   if(isSuperAdmin()) return true;
@@ -5943,13 +5947,13 @@ function buildVehicleCardHtml(v, today) {
     '<div class="card-header-actions">'+
     '<button class="btn btn-light btn-sm" onclick="openVehicleHistory(\''+v.id+'\')">🕒 Historique</button>'+
     '<button class="btn btn-light btn-sm" onclick="openVehicleDocs(\''+v.id+'\')">📄 Docs</button>'+
-    (APP.isAdmin?'<button class="btn btn-light btn-sm" onclick="editVehicle(\''+v.id+'\')">✏️</button>':'')+'</div></div>'+
+    (canEditVehicle()?'<button class="btn btn-light btn-sm" onclick="editVehicle(\''+v.id+'\')">✏️</button>':'')+'</div></div>'+
     '<div class="card-body">'+
     indicatorsHtml+
     datesHtml+
     '<div class="docs-chips" style="margin-top:6px">'+docsHtml+'</div>'+
     atelierHtml+
-    (APP.isAdmin?'<button class="btn btn-danger btn-sm" style="margin-top:8px;width:100%" onclick="deleteVehicle(\''+v.id+'\')">🗑️ Supprimer</button>':'')+
+    (canDeleteVehicle()?'<button class="btn btn-danger btn-sm" style="margin-top:8px;width:100%" onclick="deleteVehicle(\''+v.id+'\')">🗑️ Supprimer</button>':'')+
     '</div></div>';
 }
 
@@ -6100,8 +6104,8 @@ function syncVehicleEcheancesVisibility() {
 }
 
 function openAddVehicle() {
-  requireAdminPin(function(){
-    document.getElementById('modalVehicleTitle').textContent='Nouveau véhicule';
+  if(!canAddVehicle()) { showAlert('Connexion requise pour ajouter un véhicule.', '🔒'); return; }
+  document.getElementById('modalVehicleTitle').textContent='Nouveau véhicule';
   document.getElementById('vehImmat').value='';
   document.getElementById('vehModele').value='';
   document.getElementById('vehGroupe').value=DEFAULT_VEHICLE_GROUP;
@@ -6120,10 +6124,10 @@ function openAddVehicle() {
   document.getElementById('editVehicleId').value='';
   syncVehicleEcheancesVisibility();
   openModal('modalVehicle');
-  }); // fin requireAdminPin
 }
 
 function editVehicle(id) {
+  if(!canEditVehicle()) { showAlert('Modification réservée à l\'administrateur.', '🔒'); return; }
   requireAdminPin(function(){
   var v=getVehicle(id); if(!v) return;
   document.getElementById('modalVehicleTitle').textContent='Modifier véhicule';
@@ -6214,7 +6218,26 @@ function saveVehicleRevisionKm(vehicleId, value) {
 function saveVehicle() {
   var immat=document.getElementById('vehImmat').value.trim().toUpperCase();
   var editId=document.getElementById('editVehicleId').value;
+  if(editId) {
+    if(!canEditVehicle()) { showAlert('Modification réservée à l\'administrateur.', '🔒'); return; }
+  } else {
+    if(!canAddVehicle()) { showAlert('Connexion requise pour ajouter un véhicule.', '🔒'); return; }
+  }
   if(!immat) { showAlert("L'immatriculation est requise."); return; }
+
+  var modele=document.getElementById('vehModele').value.trim();
+  if(!modele) { showAlert('Le modèle est obligatoire.'); return; }
+
+  var noteCommerciale=document.getElementById('vehNote').value.trim();
+  if(!noteCommerciale) { showAlert('La note commerciale est obligatoire.'); return; }
+
+  var kmRaw=document.getElementById('vehKm').value;
+  if(kmRaw===''||kmRaw==null) { showAlert('Le kilométrage actuel est obligatoire.'); return; }
+  var kmActuel=parseInt(kmRaw,10);
+  if(isNaN(kmActuel) || kmActuel<0) { showAlert('Le kilométrage actuel doit être un nombre valide (≥ 0).'); return; }
+
+  var photoVal=document.getElementById('vehPhotoUrl').value;
+  if(!photoVal) { showAlert('Une photo du véhicule est obligatoire.'); return; }
 
   var atelierDebut=document.getElementById('vehAtelierDebut').value;
   var atelierFin=document.getElementById('vehAtelierFin').value;
@@ -6240,10 +6263,10 @@ function saveVehicle() {
 
   var data={
     immat:immat,
-    modele:document.getElementById('vehModele').value.trim()||null,
+    modele:modele,
     groupe:groupe,
-    note_commerciale:document.getElementById('vehNote').value.trim()||null,
-    kilometrage_actuel:parseInt(document.getElementById('vehKm').value)||0,
+    note_commerciale:noteCommerciale,
+    kilometrage_actuel:kmActuel,
     date_controle_technique:needsDates?(ctVal||null):null,
     date_chronotachygraphe:needsDates?(chronoVal||null):null,
     date_revision:needsDates?(revVal||null):null,
@@ -6256,7 +6279,6 @@ function saveVehicle() {
 
   showLoader('Enregistrement...');
 
-  var photoVal=document.getElementById('vehPhotoUrl').value;
   var photoPromise;
   if(photoVal && photoVal.indexOf('data:')===0) {
     var path='vehicles/'+immat.replace(/[^A-Z0-9]/g,'')+'_'+Date.now()+'.jpg';
@@ -6286,6 +6308,7 @@ function saveVehicle() {
 }
 
 function deleteVehicle(id) {
+  if(!canDeleteVehicle()) { showAlert('Suppression réservée à l\'administrateur.', '🔒'); return; }
   requireAdminPin(function(){
     var resaCount=APP.reservations.filter(function(r){return r.vehicle_id===id;}).length;
     var msg=resaCount>0
@@ -6674,7 +6697,7 @@ var _storageBarBusy=false;
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.22').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.23').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
