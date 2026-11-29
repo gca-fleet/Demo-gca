@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 /**
  * Transfère les ZIP en attente (drive_outbox) vers Google Drive, puis nettoie le storage.
- * Secrets : SUPABASE_URL, SUPABASE_ANON_KEY, GOOGLE_DRIVE_FOLDER_ID, GOOGLE_SERVICE_ACCOUNT_JSON
+ * Auth (préférence OAuth pour quota Gmail perso) :
+ *   GOOGLE_OAUTH_CLIENT_ID + GOOGLE_OAUTH_CLIENT_SECRET + GOOGLE_OAUTH_REFRESH_TOKEN
+ * Fallback compte de service :
+ *   GOOGLE_SERVICE_ACCOUNT_JSON
+ * Autres secrets : SUPABASE_URL, SUPABASE_ANON_KEY, GOOGLE_DRIVE_FOLDER_ID
  */
 import { Readable } from 'node:stream';
 import { google } from 'googleapis';
@@ -10,6 +14,9 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const GOOGLE_DRIVE_FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID || '';
 const GOOGLE_SERVICE_ACCOUNT_JSON = process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '';
+const GOOGLE_OAUTH_CLIENT_ID = process.env.GOOGLE_OAUTH_CLIENT_ID || '';
+const GOOGLE_OAUTH_CLIENT_SECRET = process.env.GOOGLE_OAUTH_CLIENT_SECRET || '';
+const GOOGLE_OAUTH_REFRESH_TOKEN = process.env.GOOGLE_OAUTH_REFRESH_TOKEN || '';
 
 const OUTBOX_URL = `${SUPABASE_URL}/rest/v1/drive_outbox`;
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -22,12 +29,24 @@ function headers(extra = {}) {
   };
 }
 
+function hasOAuth() {
+  return Boolean(
+    GOOGLE_OAUTH_CLIENT_ID &&
+      GOOGLE_OAUTH_CLIENT_SECRET &&
+      GOOGLE_OAUTH_REFRESH_TOKEN
+  );
+}
+
 function assertEnv() {
   const missing = [];
   if (!SUPABASE_URL) missing.push('SUPABASE_URL');
   if (!SUPABASE_ANON_KEY) missing.push('SUPABASE_ANON_KEY');
   if (!GOOGLE_DRIVE_FOLDER_ID) missing.push('GOOGLE_DRIVE_FOLDER_ID');
-  if (!GOOGLE_SERVICE_ACCOUNT_JSON) missing.push('GOOGLE_SERVICE_ACCOUNT_JSON');
+  if (!hasOAuth() && !GOOGLE_SERVICE_ACCOUNT_JSON) {
+    missing.push(
+      'GOOGLE_OAUTH_CLIENT_ID+GOOGLE_OAUTH_CLIENT_SECRET+GOOGLE_OAUTH_REFRESH_TOKEN (ou GOOGLE_SERVICE_ACCOUNT_JSON)'
+    );
+  }
   if (missing.length) {
     console.error('Missing env:', missing.join(', '));
     process.exit(1);
@@ -40,6 +59,28 @@ function parseServiceAccount() {
   } catch {
     throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON');
   }
+}
+
+function createDriveClient() {
+  if (hasOAuth()) {
+    const oauth2Client = new google.auth.OAuth2(
+      GOOGLE_OAUTH_CLIENT_ID,
+      GOOGLE_OAUTH_CLIENT_SECRET
+    );
+    oauth2Client.setCredentials({
+      refresh_token: GOOGLE_OAUTH_REFRESH_TOKEN,
+    });
+    console.log('Auth: OAuth (user quota)');
+    return google.drive({ version: 'v3', auth: oauth2Client });
+  }
+
+  const credentials = parseServiceAccount();
+  const auth = new google.auth.GoogleAuth({
+    credentials,
+    scopes: [DRIVE_SCOPE],
+  });
+  console.log('Auth: service account');
+  return google.drive({ version: 'v3', auth });
 }
 
 async function fetchPendingRows() {
@@ -104,6 +145,7 @@ async function uploadToDrive(drive, filename, buffer) {
       body,
     },
     fields: 'id',
+    supportsAllDrives: true,
   });
   return res.data.id;
 }
@@ -144,12 +186,7 @@ async function processRow(drive, row) {
 
 async function main() {
   assertEnv();
-  const credentials = parseServiceAccount();
-  const auth = new google.auth.GoogleAuth({
-    credentials,
-    scopes: [DRIVE_SCOPE],
-  });
-  const drive = google.drive({ version: 'v3', auth });
+  const drive = createDriveClient();
 
   const pending = await fetchPendingRows();
   if (!pending.length) {

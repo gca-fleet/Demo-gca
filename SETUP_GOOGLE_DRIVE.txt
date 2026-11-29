@@ -18,16 +18,23 @@ et le workflow GitHub « Drive Sync Outbox ».
 • Notez l’identifiant du dossier (la partie après /folders/) : c’est le FOLDER_ID.
 
 --------------------------------------------------------------------------------
-2) Projet Google Cloud + API Drive + compte de service
+2) Projet Google Cloud + API Drive + authentification
 --------------------------------------------------------------------------------
+
+IMPORTANT — Gmail personnel (ex. demo.gcamarseille@gmail.com) :
+  Un compte de service n’a PAS de quota de stockage sur un Drive Gmail perso.
+  Utilisez OAuth utilisateur (pas le compte de service) pour les uploads.
+  Suivez le guide détaillé : SETUP_GOOGLE_DRIVE_OAUTH.txt
 
 • Console Google Cloud : https://console.cloud.google.com/
 • Créez un projet (ex. « GCA Fleet Archive »).
 • Activez l’API « Google Drive API » pour ce projet.
-• IAM & Admin → Comptes de service → Créer un compte de service.
-• Générez une clé JSON et téléchargez le fichier (ne le commitez jamais dans Git).
-• Dans Google Drive, partagez le dossier « GCA Fleet Archives » avec l’adresse
-  e-mail du compte de service (client_email dans le JSON) en tant qu’Éditeur.
+• Pour un Drive Gmail personnel : créez un client OAuth (Web) et un refresh
+  token via OAuth Playground — voir SETUP_GOOGLE_DRIVE_OAUTH.txt.
+• Compte de service (fallback / Drive partagé Workspace uniquement) :
+  IAM & Admin → Comptes de service → Créer un compte de service.
+  Générez une clé JSON (ne le commitez jamais). Partagez le dossier
+  « GCA Fleet Archives » avec le client_email en tant qu’Éditeur.
 
 --------------------------------------------------------------------------------
 3) Secrets GitHub (dépôt gca-fleet/Demo-gca)
@@ -35,11 +42,23 @@ et le workflow GitHub « Drive Sync Outbox ».
 
 Dans Settings → Secrets and variables → Actions, ajoutez :
 
-  GOOGLE_DRIVE_FOLDER_ID     → l’identifiant du dossier (sans URL)
-  GOOGLE_SERVICE_ACCOUNT_JSON → contenu complet du fichier JSON (une seule ligne)
+  GOOGLE_DRIVE_FOLDER_ID       → l’identifiant du dossier (sans URL)
+
+Pour Gmail personnel (obligatoire — quota utilisateur) :
+
+  GOOGLE_OAUTH_CLIENT_ID
+  GOOGLE_OAUTH_CLIENT_SECRET
+  GOOGLE_OAUTH_REFRESH_TOKEN
+  → voir SETUP_GOOGLE_DRIVE_OAUTH.txt
+
+Optionnel (fallback compte de service) :
+
+  GOOGLE_SERVICE_ACCOUNT_JSON  → contenu complet du fichier JSON (une seule ligne)
 
 Les secrets Supabase existants restent utilisés :
   SUPABASE_URL, SUPABASE_ANON_KEY
+
+Le script préfère OAuth dès que les trois secrets OAuth sont définis.
 
 --------------------------------------------------------------------------------
 4) Base Supabase

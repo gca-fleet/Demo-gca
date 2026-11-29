@@ -1,0 +1,92 @@
+================================================================================
+GCA Fleet — OAuth Google Drive (Gmail personnel) — Guide précis
+================================================================================
+
+Cause : un compte de service n’a PAS de quota de stockage sur un Drive Gmail
+personnel. Les uploads échouent (storageQuotaExceeded) même si le dossier est
+partagé. Solution : OAuth utilisateur (demo.gcamarseille@gmail.com) pour que
+les fichiers comptent dans le quota du compte Gmail.
+
+Prérequis : dossier « GCA Fleet Archives » créé et FOLDER_ID noté
+(voir SETUP_GOOGLE_DRIVE.txt section 1). API Google Drive activée sur le projet.
+
+--------------------------------------------------------------------------------
+1) Créer un client OAuth (Google Cloud Console)
+--------------------------------------------------------------------------------
+
+1. Ouvrez https://console.cloud.google.com/ et sélectionnez le projet
+   « GCA Fleet Archive » (ou celui déjà utilisé).
+2. APIs & Services → Credentials → Create Credentials → OAuth client ID.
+3. Si demandé, configurez l’écran de consentement OAuth :
+   • User Type : External (ou Internal si Workspace)
+   • App name : GCA Fleet Archive
+   • User support email / Developer contact : demo.gcamarseille@gmail.com
+   • Scopes : ajoutez https://www.googleapis.com/auth/drive.file
+   • Test users : ajoutez demo.gcamarseille@gmail.com
+4. Type d’application du client : « Web application ».
+5. Authorized redirect URIs — ajoutez EXACTEMENT :
+     https://developers.google.com/oauthplayground
+6. Créez le client. Notez :
+     • Client ID     → GOOGLE_OAUTH_CLIENT_ID
+     • Client secret → GOOGLE_OAUTH_CLIENT_SECRET
+
+--------------------------------------------------------------------------------
+2) Obtenir un refresh token (OAuth 2.0 Playground)
+--------------------------------------------------------------------------------
+
+1. Ouvrez https://developers.google.com/oauthplayground
+2. Cliquez l’icône ⚙️ (OAuth 2.0 configuration) en haut à droite.
+3. Cochez « Use your own OAuth credentials ».
+4. Collez le Client ID et le Client secret créés ci-dessus → Close.
+5. Dans la liste de gauche, trouvez « Drive API v3 » et cochez :
+     https://www.googleapis.com/auth/drive.file
+6. Cliquez « Authorize APIs ».
+7. Connectez-vous avec demo.gcamarseille@gmail.com et acceptez.
+8. Cliquez « Exchange authorization code for tokens ».
+9. Copiez la valeur « Refresh token » → GOOGLE_OAUTH_REFRESH_TOKEN
+   (conservez-la secrète ; ne la committez jamais).
+
+--------------------------------------------------------------------------------
+3) Secrets GitHub (dépôt gca-fleet/Demo-gca)
+--------------------------------------------------------------------------------
+
+Settings → Secrets and variables → Actions → New repository secret.
+Ajoutez (ou mettez à jour) :
+
+  GOOGLE_OAUTH_CLIENT_ID       → Client ID
+  GOOGLE_OAUTH_CLIENT_SECRET   → Client secret
+  GOOGLE_OAUTH_REFRESH_TOKEN   → Refresh token du Playground
+
+Conservez aussi (déjà présents) :
+
+  GOOGLE_DRIVE_FOLDER_ID
+  GOOGLE_SERVICE_ACCOUNT_JSON   (fallback ; le script préfère OAuth si les 3
+                                 secrets OAuth sont définis)
+  SUPABASE_URL
+  SUPABASE_ANON_KEY
+
+--------------------------------------------------------------------------------
+4) Remettre les erreurs outbox en pending (Supabase SQL)
+--------------------------------------------------------------------------------
+
+Dans Supabase → SQL Editor, exécutez :
+
+  UPDATE drive_outbox
+  SET status = 'pending',
+      error = NULL,
+      processed_at = NULL
+  WHERE status = 'error';
+
+Cela permet au prochain run de réessayer les ZIP qui avaient échoué
+(ex. storageQuotaExceeded avec le compte de service).
+
+--------------------------------------------------------------------------------
+5) Relancer le workflow
+--------------------------------------------------------------------------------
+
+1. GitHub → Actions → « Drive Sync Outbox » → Run workflow.
+2. Dans les logs, vérifiez la ligne : Auth: OAuth (user quota)
+3. Les lignes drive_outbox doivent passer en status = done ; les ZIP
+   apparaissent dans « GCA Fleet Archives » sous le compte Gmail.
+
+================================================================================
