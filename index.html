@@ -74,28 +74,48 @@ body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-
     padding: 24px 16px;
   }
 
-  /* Desktop-only: compact monthly planning calendar */
+  /* Desktop-only: monthly planning calendar polish */
   #page-planning .card-body { padding: 10px 12px; }
   #page-planning .cal-header { margin-bottom: 6px; }
   #page-planning .cal-month { font-size: 13px; }
   #page-planning .cal-nav { font-size: 16px; padding: 3px; }
   #page-planning .cal-grid { gap: 2px; }
-  #page-planning .cal-day-label { font-size: 8px; padding: 1px 0; }
+  #page-planning .cal-day-label {
+    font-size: 11px;
+    padding: 2px 0;
+    color: #334155;
+  }
   #page-planning .cal-day {
     aspect-ratio: auto;
-    height: 34px;
-    min-height: 34px;
-    max-height: 34px;
-    font-size: 10px;
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+    font-size: 11px;
     border-radius: 4px;
-    padding-top: 1px;
+    padding-top: 2px;
     gap: 0;
+  }
+  #page-planning .cal-day-num {
+    color: #0f172a;
+    font-weight: 700;
   }
   #page-planning .cal-day-bars { gap: 1px; padding: 0 2px; margin-top: 0; }
   #page-planning .cal-day-bar { height: 2px; }
   #page-planning .legend { gap: 8px; margin-bottom: 6px; }
   #page-planning .legend-item { font-size: 10px; gap: 4px; }
   #page-planning .legend-dot { width: 8px; height: 8px; }
+  #page-planning .date-filter-chip {
+    background: #FFF4ED;
+    color: #9A3412;
+    border: 1.5px solid var(--orange);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 10px 12px;
+  }
+  #page-planning #resaDateFilterClearBtn {
+    padding: 9px 14px;
+    font-size: 13px;
+  }
 
   /* Desktop-only: denser vehicles accordion/cards */
   #page-vehicules .veh-accordion { gap: 10px; }
@@ -127,9 +147,9 @@ body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-
 @media (min-width: 1100px) {
   :root { --app-max: 520px; }
   #page-planning .cal-day {
-    height: 36px;
-    min-height: 36px;
-    max-height: 36px;
+    height: 52px;
+    min-height: 52px;
+    max-height: 52px;
   }
 }
 
@@ -463,6 +483,11 @@ input[type="file"] { display: none; }
       </select>
     </div>
     <div class="form-group" style="margin-bottom:0">
+      <select class="form-input" id="planningUserFilter" onchange="setPlanningFilters()">
+        <option value="all">Tous les utilisateurs</option>
+      </select>
+    </div>
+    <div class="form-group" style="margin-bottom:0">
       <select class="form-input" id="planningGroupFilter" onchange="setPlanningFilters()">
         <option value="all">Tous les groupes</option>
         <option value="Tracteurs de démonstration">Tracteurs de démonstration</option>
@@ -472,8 +497,8 @@ input[type="file"] { display: none; }
       </select>
     </div>
     <div class="form-group" style="margin-bottom:0">
-      <select class="form-input" id="planningUserFilter" onchange="setPlanningFilters()">
-        <option value="all">Tous les utilisateurs</option>
+      <select class="form-input" id="planningVehicleFilter" onchange="setPlanningFilters()">
+        <option value="all">Tous les véhicules</option>
       </select>
     </div>
   </div>
@@ -496,7 +521,7 @@ input[type="file"] { display: none; }
   </div>
   <div class="date-filter-chip" id="resaDateFilterChip">
     <span id="resaDateFilterLabel">Prêts du —</span>
-    <button class="btn btn-light btn-xs" type="button" onclick="clearResaDateFilter()">✕ Effacer</button>
+    <button class="btn btn-light btn-xs" id="resaDateFilterClearBtn" type="button" onclick="clearResaDateFilter()">✕ Effacer</button>
   </div>
   <div id="resaList"></div>
 </div>
@@ -943,7 +968,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.36 · 30/11/2026';
+var APP_VERSION = 'v2.37 · 30/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -996,6 +1021,7 @@ var APP = {
   planningGroupFilter: 'all',
   planningUserFilter: 'all',
   planningSiteFilter: 'current',
+  planningVehicleFilter: 'all',
   conflictWarnings: []
 };
 
@@ -2101,12 +2127,20 @@ function changeMonth(dir) {
 
 var CAL_COLORS = ['#003087','#E8601C','#10B981','#8B5CF6','#EC4899','#F59E0B','#06B6D4','#84CC16'];
 
-function getPlanningVehicles() {
+function getPlanningVehiclesBase() {
   var list=APP.vehicles.slice();
   var siteFilter=resolveSiteFilterValue(APP.planningSiteFilter);
   list=list.filter(function(v){ return matchesSiteFilter(v, siteFilter); });
   if(APP.planningGroupFilter && APP.planningGroupFilter!=='all') {
     list=list.filter(function(v){ return getVehicleGroup(v)===APP.planningGroupFilter; });
+  }
+  return list;
+}
+
+function getPlanningVehicles() {
+  var list=getPlanningVehiclesBase();
+  if(APP.planningVehicleFilter && APP.planningVehicleFilter!=='all') {
+    list=list.filter(function(v){ return v.id===APP.planningVehicleFilter; });
   }
   return list;
 }
@@ -2127,6 +2161,9 @@ function reservationMatchesPlanningFilters(r) {
   if(APP.planningGroupFilter && APP.planningGroupFilter!=='all') {
     var veh=getVehicle(r.vehicle_id);
     if(!veh || getVehicleGroup(veh)!==APP.planningGroupFilter) return false;
+  }
+  if(APP.planningVehicleFilter && APP.planningVehicleFilter!=='all') {
+    if(r.vehicle_id!==APP.planningVehicleFilter) return false;
   }
   return true;
 }
@@ -2227,49 +2264,73 @@ function syncPlanningFilterControls() {
   syncPlanningSiteFilterControl();
   var groupEl=document.getElementById('planningGroupFilter');
   var userEl=document.getElementById('planningUserFilter');
+  var vehicleEl=document.getElementById('planningVehicleFilter');
   if(groupEl) groupEl.value=APP.planningGroupFilter||'all';
-  if(!userEl) return;
 
-  var users={};
   var siteFilter=resolveSiteFilterValue(APP.planningSiteFilter);
-  var vendorSource=siteFilter==='all' ? (APP.vendors||[]) : vendorsForSite(siteFilter);
-  for(var i=0;i<vendorSource.length;i++) {
-    var v=vendorSource[i];
-    var name=((v.prenom||'')+' '+(v.nom||'')).trim();
-    if(name) users[name]=true;
-  }
-  for(var ri=0;ri<APP.reservations.length;ri++) {
-    var r=APP.reservations[ri];
-    var siteOk=true;
-    if(r.site) siteOk=matchesSiteFilter(r, siteFilter);
-    else {
-      var rv=getVehicle(r.vehicle_id);
-      siteOk=rv ? matchesSiteFilter(rv, siteFilter) : siteFilter==='all';
+  if(userEl) {
+    var users={};
+    var vendorSource=siteFilter==='all' ? (APP.vendors||[]) : vendorsForSite(siteFilter);
+    for(var i=0;i<vendorSource.length;i++) {
+      var v=vendorSource[i];
+      var name=((v.prenom||'')+' '+(v.nom||'')).trim();
+      if(name) users[name]=true;
     }
-    if(!siteOk) continue;
-    if(r.vendeur) users[r.vendeur]=true;
-    if(r.vendeur_retour) users[r.vendeur_retour]=true;
+    for(var ri=0;ri<APP.reservations.length;ri++) {
+      var r=APP.reservations[ri];
+      var siteOk=true;
+      if(r.site) siteOk=matchesSiteFilter(r, siteFilter);
+      else {
+        var rv=getVehicle(r.vehicle_id);
+        siteOk=rv ? matchesSiteFilter(rv, siteFilter) : siteFilter==='all';
+      }
+      if(!siteOk) continue;
+      if(r.vendeur) users[r.vendeur]=true;
+      if(r.vendeur_retour) users[r.vendeur_retour]=true;
+    }
+
+    var current=APP.planningUserFilter||'all';
+    var names=Object.keys(users).sort(function(a,b){ return a.localeCompare(b,'fr'); });
+    var html='<option value="all">Tous les utilisateurs</option>';
+    for(var ni=0;ni<names.length;ni++) {
+      html+='<option value="'+esc(names[ni])+'">'+esc(getVendeurDisplay(names[ni])||names[ni])+'</option>';
+    }
+    userEl.innerHTML=html;
+    if(current!=='all' && !users[current]) current='all';
+    APP.planningUserFilter=current;
+    userEl.value=current;
   }
 
-  var current=APP.planningUserFilter||'all';
-  var names=Object.keys(users).sort(function(a,b){ return a.localeCompare(b,'fr'); });
-  var html='<option value="all">Tous les utilisateurs</option>';
-  for(var ni=0;ni<names.length;ni++) {
-    html+='<option value="'+esc(names[ni])+'">'+esc(getVendeurDisplay(names[ni])||names[ni])+'</option>';
+  if(vehicleEl) {
+    var baseList=getPlanningVehiclesBase();
+    var showSite=siteFilter==='all';
+    var vehHtml='<option value="all">Tous les véhicules</option>';
+    var ids={};
+    for(var vi=0;vi<baseList.length;vi++) {
+      var veh=baseList[vi];
+      ids[veh.id]=true;
+      var modeleLabel=veh.modele?veh.modele:('Véhicule '+(vi+1));
+      var siteSuffix=showSite?' · '+siteOf(veh):'';
+      var label=(veh.immat||'')+' · '+modeleLabel+siteSuffix;
+      vehHtml+='<option value="'+esc(veh.id)+'">'+esc(label)+'</option>';
+    }
+    vehicleEl.innerHTML=vehHtml;
+    var curVeh=APP.planningVehicleFilter||'all';
+    if(curVeh!=='all' && !ids[curVeh]) curVeh='all';
+    APP.planningVehicleFilter=curVeh;
+    vehicleEl.value=curVeh;
   }
-  userEl.innerHTML=html;
-  if(current!=='all' && !users[current]) current='all';
-  APP.planningUserFilter=current;
-  userEl.value=current;
 }
 
 function setPlanningFilters() {
   var siteEl=document.getElementById('planningSiteFilter');
   var groupEl=document.getElementById('planningGroupFilter');
   var userEl=document.getElementById('planningUserFilter');
+  var vehicleEl=document.getElementById('planningVehicleFilter');
   APP.planningSiteFilter=resolveSiteFilterValue(siteEl?siteEl.value:defaultSiteFilterForUser());
   APP.planningGroupFilter=groupEl?groupEl.value:'all';
   APP.planningUserFilter=userEl?userEl.value:'all';
+  APP.planningVehicleFilter=vehicleEl?vehicleEl.value:'all';
   updateHeaderSite();
   renderPlanning();
 }
@@ -6931,7 +6992,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.36').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.37').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
