@@ -43,7 +43,7 @@ html { overflow-x: hidden; width: 100%; }
 html, body { max-width: 100vw; overscroll-behavior-x: none; touch-action: pan-y; }
 body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--light); color: var(--dark); min-height: 100vh; padding-bottom: calc(70px + var(--safe-bottom)); }
 @media (min-width: 700px) {
-  :root { --app-max: 480px; }
+  :root { --app-max: 700px; }
   body { background: #D6DEEA; }
   .app-header,
   .bottom-nav {
@@ -76,12 +76,12 @@ body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-
 
   /* Desktop-only: monthly planning calendar polish */
   #page-planning > .card {
-    max-width: 340px;
+    max-width: 680px;
     width: 100%;
     margin-left: auto;
     margin-right: auto;
   }
-  #page-planning .card-body { padding: 8px 10px; }
+  #page-planning .card-body { padding: 10px 12px; }
   #page-planning .cal-header { margin-bottom: 6px; }
   #page-planning .cal-month { font-size: 13px; }
   #page-planning .cal-nav { font-size: 16px; padding: 3px; }
@@ -151,8 +151,8 @@ body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-
   #page-vehicules .veh-chevron svg { width: 12px; height: 12px; }
 }
 @media (min-width: 1100px) {
-  :root { --app-max: 520px; }
-  #page-planning > .card { max-width: 360px; }
+  :root { --app-max: 740px; }
+  #page-planning > .card { max-width: 720px; }
   #page-planning .cal-day { aspect-ratio: 1.1; }
 }
 
@@ -971,7 +971,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.40 · 30/11/2026';
+var APP_VERSION = 'v2.41 · 30/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -6995,7 +6995,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.40').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.41').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
