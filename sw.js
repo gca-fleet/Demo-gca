@@ -1,5 +1,5 @@
 /* GCA Fleet — service worker (PWA + Web Push stockage) */
-var CACHE = 'gca-fleet-v2.38';
+var CACHE = 'gca-fleet-v2.39';
 
 self.addEventListener('install', function(event) {
   self.skipWaiting();

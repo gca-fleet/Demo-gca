@@ -86,7 +86,7 @@ body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-
     color: #334155;
   }
   #page-planning .cal-day {
-    aspect-ratio: 1;
+    aspect-ratio: 1.12;
     height: auto;
     min-height: 0;
     max-height: none;
@@ -146,6 +146,7 @@ body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-
 }
 @media (min-width: 1100px) {
   :root { --app-max: 520px; }
+  #page-planning .cal-day { aspect-ratio: 1.1; }
 }
 
 /* LOGIN */
@@ -963,7 +964,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.38 · 30/11/2026';
+var APP_VERSION = 'v2.39 · 30/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -6987,7 +6988,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.38').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.39').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
