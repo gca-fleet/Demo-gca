@@ -85,7 +85,7 @@ body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-
   #page-planning .cal-header { margin-bottom: 6px; }
   #page-planning .cal-month { font-size: 13px; }
   #page-planning .cal-nav { font-size: 16px; padding: 3px; }
-  #page-planning .cal-grid { gap: 2px; }
+  #page-planning .cal-grid { gap: 3px; }
   #page-planning .cal-day-label {
     font-size: 11px;
     padding: 2px 0;
@@ -106,7 +106,7 @@ body { overflow-x: hidden; width: 100%; position: relative; font-family: -apple-
     font-weight: 700;
   }
   #page-planning .cal-day-bars { gap: 1px; padding: 0 2px; margin-top: 0; }
-  #page-planning .cal-day-bar { height: 2px; }
+  #page-planning .cal-day-bar { height: 3px; }
   #page-planning .legend { gap: 8px; margin-bottom: 6px; }
   #page-planning .legend-item { font-size: 10px; gap: 4px; }
   #page-planning .legend-dot { width: 8px; height: 8px; }
@@ -241,15 +241,15 @@ input, select, textarea { font-size: 16px !important; }
 .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .cal-month { font-size: 15px; font-weight: 700; color: var(--blue); }
 .cal-nav { background: none; border: none; cursor: pointer; padding: 5px; color: var(--blue); font-size: 18px; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .cal-day-label { text-align: center; font-size: 9px; font-weight: 700; color: var(--gray); padding: 3px 0; text-transform: uppercase; }
-.cal-day { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; border-radius: 6px; font-size: 11px; cursor: pointer; font-weight: 500; padding-top: 2px; gap: 1px; overflow: hidden; background: var(--light); }
+.cal-day { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; border-radius: 6px; font-size: 11px; cursor: pointer; font-weight: 500; padding-top: 2px; gap: 1px; overflow: hidden; background: var(--light); box-shadow: inset 0 0 0 1.5px #D5DEE9; }
 .cal-day-num { line-height: 1; }
 .cal-day-bars { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 0 2px; margin-top: 1px; }
 .cal-day-bar { height: 3px; border-radius: 1px; width: 100%; }
 .cal-day-bar.atelier { background: repeating-linear-gradient(90deg, #94a3b8, #94a3b8 2px, #cbd5e1 2px, #cbd5e1 4px); }
-.cal-day.today { font-weight: 800; color: var(--blue); border: 1.5px solid var(--blue); }
-.cal-day.selected { background: #DBEAFE; border: 1.5px solid var(--blue); box-shadow: inset 0 0 0 1px rgba(0,48,135,0.15); }
+.cal-day.today { font-weight: 800; color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue); }
+.cal-day.selected { background: #DBEAFE; box-shadow: inset 0 0 0 1.5px var(--blue); }
 .cal-day.past { color: #d1d5db; }
 .date-filter-chip { display:none; align-items:center; justify-content:space-between; gap:8px; background:#FEE2E2; color:#991B1B; border:1.5px solid #DC2626; border-radius:10px; padding:8px 12px; margin-bottom:10px; font-size:15px; font-weight:600; }
 .date-filter-chip.show { display:flex; }
@@ -331,7 +331,10 @@ input, select, textarea { font-size: 16px !important; }
 .role-badge.agent { background:#FEF3C7; color:#92400E; }
 .role-badge.vendeur { background:#D1FAE5; color:#065F46; }
 .resa-name { font-size: 14px; font-weight: 700; margin: 4px 0 2px; }
-.resa-dates { font-size: 12px; color: var(--gray); }
+.resa-client { font-size: 16px; font-weight: 800; color: var(--dark); line-height: 1.25; }
+.resa-dates { font-size: 12px; color: var(--gray); margin-top: 2px; }
+.resa-agent { font-size: 12px; color: var(--gray); margin-top: 2px; }
+.resa-card-meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; margin-bottom: 4px; flex-wrap: wrap; }
 .resa-driver { font-size: 11px; color: var(--gray); margin-top: 3px; }
 .docs-chips { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 6px; }
 .doc-chip { font-size: 9px; padding: 2px 6px; border-radius: 3px; font-weight: 600; }
@@ -972,7 +975,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.42 · 30/11/2026';
+var APP_VERSION = 'v2.43 · 30/11/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -2455,11 +2458,12 @@ function buildResaCard(r) {
   var statusCls={active:'status-active',upcoming:'status-upcoming',past:'status-past',archived:'status-archived'};
   if(status==='archived') {
     return '<div class="resa-card archived" style="border-left-color:#9CA3AF" onclick="openArchivedResaTrace(\''+r.id+'\')">'+
-      '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">'+
+      (r.entreprise?'<div class="resa-client">'+esc(r.entreprise)+'</div>':'')+
+      '<div class="resa-dates">📅 '+formatDate(r.date_start)+' → '+formatDate(r.date_end)+'</div>'+
+      (r.vendeur?'<div class="resa-agent">Par '+esc(r.vendeur)+'</div>':'')+
+      '<div class="resa-card-meta">'+
       '<span class="resa-badge" style="background:#6B7280">'+esc(immat)+'</span>'+
       '<span class="status-badge status-archived">Archivé</span></div>'+
-      '<div class="resa-dates">📅 '+formatDate(r.date_start)+' → '+formatDate(r.date_end)+'</div>'+
-      (r.entreprise?'<div class="resa-driver">🏢 '+esc(r.entreprise)+'</div>':'')+
       '<div class="archive-confirm-badge"><img src="'+ARCHIVE_CONFIRM_LOGO+'" alt="">Confirmation archivage — détail sur Drive</div></div>';
   }
   var docsHtml='';
@@ -2473,12 +2477,12 @@ function buildResaCard(r) {
   if(pdg>0) docsHtml+='<span class="doc-chip" style="background:#fde8e8;color:var(--danger)">⚠️('+pdg+')</span>';
 
   return '<div class="resa-card" style="border-left-color:'+color+'" onclick="openResaDetail(\''+r.id+'\')">'+
-    '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">'+
+    (r.entreprise?'<div class="resa-client">'+esc(r.entreprise)+'</div>':'')+
+    '<div class="resa-dates">📅 '+formatDate(r.date_start)+' → '+formatDate(r.date_end)+'</div>'+
+    (r.vendeur?'<div class="resa-agent">Par '+esc(r.vendeur)+'</div>':'')+
+    '<div class="resa-card-meta">'+
     '<span class="resa-badge" style="background:'+color+'">'+esc(immat)+'</span>'+
     '<span class="status-badge '+statusCls[status]+'">'+statusLabels[status]+'</span></div>'+
-    '<div class="resa-name">'+esc(r.vendeur)+'</div>'+
-    '<div class="resa-dates">📅 '+formatDate(r.date_start)+' → '+formatDate(r.date_end)+'</div>'+
-    (r.entreprise?'<div class="resa-driver">🏢 '+esc(r.entreprise)+'</div>':'')+
     '<div class="docs-chips">'+docsHtml+'</div></div>';
 }
 
@@ -6996,7 +7000,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.42').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.43').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
