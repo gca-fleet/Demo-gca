@@ -975,7 +975,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.48 · 03/12/2026';
+var APP_VERSION = 'v2.49 · 03/12/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1155,7 +1155,6 @@ function persistSetting(key, value) {
 var RESA_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur', 'Rapport Conso'];
 var VEH_DOCS = ['Carte Grise', 'Certificat Homologation', 'Agrément ADR'];
 var VEH_DOCS_COURTOISIE = [
-  'Contrat de prêt',
   'Assurance',
   'Carte grise',
   'Constat à l\'amiable',
@@ -1163,6 +1162,7 @@ var VEH_DOCS_COURTOISIE = [
   'Gilet jaune',
   'Triangle'
 ];
+var COURTOISIE_LOAN_UPLOAD_DOCS = ['Contrat de Prêt', 'Assurance'];
 var DEFAULT_VEHICLE_GROUP = 'Tracteurs de démonstration';
 var VEHICLE_GROUPS = [
   'Tracteurs de démonstration',
@@ -1276,7 +1276,18 @@ function vehicleHasAllCourtoisieDocs(v) {
 }
 
 function getCourtoisiePresenceDocs() {
-  return VEH_DOCS_COURTOISIE.filter(function(label){ return label!=='Assurance'; });
+  return VEH_DOCS_COURTOISIE.slice();
+}
+
+function isCourtoisieLoanUploadLabel(label) {
+  return COURTOISIE_LOAN_UPLOAD_DOCS.indexOf(label)>=0;
+}
+
+function isCourtoisieLoanUploadKey(docKey) {
+  for(var i=0;i<COURTOISIE_LOAN_UPLOAD_DOCS.length;i++) {
+    if(docKey===('doc_'+slugify(COURTOISIE_LOAN_UPLOAD_DOCS[i]))) return true;
+  }
+  return false;
 }
 
 function getResaDocsForResa(r) {
@@ -1285,8 +1296,11 @@ function getResaDocsForResa(r) {
 }
 
 function getRequiredDepartDocs(r) {
-  // Courtoisie : présence des justificatifs véhicule + contrôle du permis chauffeur (assurance facultative)
-  if(isCourtoisieResa(r)) return getCourtoisiePresenceDocs().concat(['Permis Chauffeur']);
+  // Courtoisie : présence des justificatifs véhicule + contrat de prêt + permis (assurance facultative)
+  if(isCourtoisieResa(r)) {
+    var presence=getCourtoisiePresenceDocs().filter(function(label){ return label!=='Assurance'; });
+    return presence.concat(['Contrat de Prêt', 'Permis Chauffeur']);
+  }
   return ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur'];
 }
 
@@ -1301,6 +1315,7 @@ function isResaDocSatisfied(r, label) {
   if(isCourtoisieResa(r)) {
     var legacy=getLegacyDocVerifyField(label);
     if(legacy==='permis_verifie') return !!r.permis_verifie;
+    if(label==='Contrat de Prêt') return !!r.contrat_verifie || getResaDocFiles(r, 'Contrat de Prêt').length>0;
     if(label==='Assurance') return !!r.assurance_verifiee || getResaDocFiles(r, 'Assurance').length>0;
     return !!getDocsVerifies(r)['doc_'+slugify(label)];
   }
@@ -1310,7 +1325,7 @@ function isResaDocSatisfied(r, label) {
 }
 
 function getResaDocFiles(r, label) {
-  if(isCourtoisieResa(r) && label!=='Assurance') return [];
+  if(isCourtoisieResa(r) && !isCourtoisieLoanUploadLabel(label)) return [];
   return getDocFiles(r, 'doc_'+slugify(label));
 }
 
@@ -1356,6 +1371,15 @@ function isRevisionDue(v) {
 
 function hasEcheanceDue(v) {
   return isCtDue(v) || isChronoDue(v) || isRevisionDue(v);
+}
+
+function listEcheancesDue(v) {
+  if(!v) return [];
+  var parts=[];
+  if(isCtDue(v)) parts.push('contrôle technique');
+  if(isChronoDue(v)) parts.push('chronotachygraphe');
+  if(isRevisionDue(v)) parts.push('révision (date ou km)');
+  return parts;
 }
 
 function isDepartSigned(r) {
@@ -2826,9 +2850,14 @@ function saveResa() {
   if(checkConflict()) { showAlert('Enregistrement impossible : conflit de dates avec une autre réservation existante.', '🚫'); return; }
 
   var warnings=(APP.conflictWarnings||[]).slice();
+  var vehWarn=getVehicle(vehicleId);
+  if(vehWarn && hasEcheanceDue(vehWarn)) {
+    var dueList=listEcheancesDue(vehWarn);
+    if(dueList.length) warnings.push('⚠️ Échéance(s) véhicule à jour ou en cours : '+dueList.join(', ')+'.');
+  }
   if(warnings.length>0) {
     showConfirm(
-      '⚠️ AVERTISSEMENT — Même jour\n\n'+warnings.join('\n\n')+'\n\nConfirmer quand même l\'enregistrement ?',
+      '⚠️ AVERTISSEMENT\n\n'+warnings.join('\n\n')+'\n\nConfirmer quand même l\'enregistrement ?',
       {
         icon:'⚠️',
         cancelLabel:'ANNULER',
@@ -2999,6 +3028,31 @@ function openResaDetail(id) {
     html+='<label id="lbl_'+permisCbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+(permisOk?'color:#065F46':'color:var(--gray)')+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
     html+='<input type="checkbox" id="'+permisCbId+'" '+(permisOk?'checked':'')+' '+(canEditDocChecks(r)?'':'disabled')+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
     html+='Je confirme avoir contrôlé le permis du chauffeur pour ce prêt</label>';
+    html+='</div>';
+    var contratDocKey='doc_'+slugify('Contrat de Prêt');
+    var contratFiles=getResaDocFiles(r, 'Contrat de Prêt');
+    var contratOk=!!r.contrat_verifie || contratFiles.length>0;
+    var contratCbId='contratCheck_'+id;
+    html+='<div class="divider"></div><div class="section-title">Contrat de prêt (requis au départ)</div>';
+    html+='<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:8px 10px;font-size:12px;color:#9A3412;margin-bottom:10px">Le contrat de prêt se dépose sur ce prêt (pas sur la fiche véhicule).</div>';
+    html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
+    html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%">';
+    html+='<div class="doc-row-left"><span style="font-size:15px">'+(contratOk?'✅':'⬜')+'</span>Contrat de prêt</div>';
+    html+='<div class="doc-row-actions">';
+    html+='<label class="btn btn-primary btn-xs" for="upDoc_'+contratDocKey+'_'+id+'">+ Fichier</label>';
+    html+='<input type="file" id="upDoc_'+contratDocKey+'_'+id+'" accept=".pdf,.doc,.docx,image/*" onchange="uploadResaDoc(\''+id+'\',\''+contratDocKey+'\',this)">';
+    html+='</div></div>';
+    for(var cfi=0;cfi<contratFiles.length;cfi++) {
+      html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 4px 22px;font-size:12px;color:var(--gray)">';
+      html+='<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(contratFiles[cfi].name||'document')+'</span>';
+      html+='<div style="display:flex;gap:6px;flex-shrink:0">';
+      html+='<button class="btn btn-light btn-xs" onclick="downloadResaDoc(\''+id+'\',\''+contratDocKey+'\','+cfi+')">↓</button>';
+      if(APP.isAdmin) html+='<button class="btn btn-danger btn-xs" onclick="deleteResaDoc(\''+id+'\',\''+contratDocKey+'\','+cfi+')">✕</button>';
+      html+='</div></div>';
+    }
+    html+='<label id="lbl_'+contratCbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+(!!r.contrat_verifie?'color:#065F46':'color:var(--gray)')+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
+    html+='<input type="checkbox" id="'+contratCbId+'" '+(!!r.contrat_verifie?'checked':'')+' '+(canEditDocChecks(r)?'':'disabled')+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
+    html+='Je confirme être en possession du contrat (sans le téléverser)</label>';
     html+='</div>';
   var assuranceChoice=getCourtoisieAssuranceChoice(r, veh);
   var assuranceDocKey='doc_'+slugify('Assurance');
@@ -3340,8 +3394,7 @@ function doDeleteResa(id) {
 function uploadResaDoc(resaId, docKey, input) {
   var file=input.files[0]; if(!file) return;
   var r=getResa(resaId); if(!r) return;
-  var assurKey='doc_'+slugify('Assurance');
-  if(isCourtoisieResa(r) && docKey!==assurKey) { showAlert('Pour les voitures de courtoisie, seul le mémo assurance client peut être déposé sur le prêt. Les autres justificatifs sont sur la fiche véhicule (bouton Docs).', '📄'); input.value=''; return; }
+  if(isCourtoisieResa(r) && !isCourtoisieLoanUploadKey(docKey)) { showAlert('Pour les voitures de courtoisie, seuls le contrat de prêt et le mémo assurance client se déposent sur le prêt. Les autres justificatifs sont sur la fiche véhicule (bouton Docs).', '📄'); input.value=''; return; }
   showLoader('Upload document...');
   var reader=new FileReader();
   reader.onload=function(e) {
@@ -3378,8 +3431,7 @@ function deleteResaDoc(resaId, docKey, index) {
 
 function doDeleteResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
-  var assurKeyDel='doc_'+slugify('Assurance');
-  if(isCourtoisieResa(r) && docKey!==assurKeyDel) { showAlert('Documents sur la fiche véhicule uniquement.', '📄'); return; }
+  if(isCourtoisieResa(r) && !isCourtoisieLoanUploadKey(docKey)) { showAlert('Documents sur la fiche véhicule uniquement.', '📄'); return; }
   var files, update={};
   files=getDocFiles(r, docKey).slice();
   var fileToDelete=files[index];
@@ -3406,8 +3458,7 @@ function doDeleteResaDoc(resaId, docKey, index) {
 
 function downloadResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
-  var assurKeyDl='doc_'+slugify('Assurance');
-  if(isCourtoisieResa(r) && docKey!==assurKeyDl) return;
+  if(isCourtoisieResa(r) && !isCourtoisieLoanUploadKey(docKey)) return;
   var files=getDocFiles(r, docKey);
   var file=files[index]; if(!file) return;
   var a=document.createElement('a');
@@ -3812,11 +3863,11 @@ function saveDriverInfo(resaId) {
   };
   var pEl=document.getElementById('permisCheck_'+resaId);
   if(pEl) data.permis_verifie=pEl.checked;
+  var cEl=document.getElementById('contratCheck_'+resaId);
+  if(cEl) data.contrat_verifie=cEl.checked;
   if(!isCourtoisieResa(r)) {
     var aEl=document.getElementById('assuranceCheck_'+resaId);
-    var cEl=document.getElementById('contratCheck_'+resaId);
     if(aEl) data.assurance_verifiee=aEl.checked;
-    if(cEl) data.contrat_verifie=cEl.checked;
   }
   sb.from('reservations').update(data).eq('id',resaId).then(function(res){
     if(res.error) throw res.error;
@@ -3976,6 +4027,8 @@ function addResaToZip(zip, r, folderPrefix, scope) {
       fiche+=courtoisieDocs[cvi]+' (présence): '+(verifiesZip[cvKey]?'Oui':'Non')+'\n';
     }
     fiche+='Permis chauffeur vérifié: '+(r.permis_verifie?'Oui':'Non')+'\n';
+    fiche+='Contrat de prêt vérifié: '+(r.contrat_verifie?'Oui':'Non')+'\n';
+    fiche+='Contrat de prêt (fichiers prêt): '+getResaDocFiles(r, 'Contrat de Prêt').length+'\n';
     var assurZipMeta=getCourtoisieAssuranceChoice(r, veh);
     fiche+='Assurance PDF: '+(assurZipMeta.source==='client'?'fournie au prêt (client)':'fiche véhicule')+'\n';
   } else {
@@ -3992,10 +4045,18 @@ function addResaToZip(zip, r, folderPrefix, scope) {
     if(scope==='retour') resaDocsForScope=['Rapport Conso'];
   } else if(scope==='retour') {
     resaDocsForScope=[];
+  } else if(scope==='depart' || scope==='all') {
+    resaDocsForScope=resaDocsForScope.concat(['Contrat de Prêt']);
   }
   for(var k=0;k<resaDocsForScope.length;k++) {
     var docLabelZip=resaDocsForScope[k];
-    var docFilesZip=isCourtoisieResa(r)&&veh?getVehDocFiles(veh, docLabelZip):getResaDocFiles(r, docLabelZip);
+    if(isCourtoisieResa(r) && docLabelZip==='Assurance') continue;
+    var docFilesZip;
+    if(isCourtoisieResa(r)) {
+      docFilesZip=isCourtoisieLoanUploadLabel(docLabelZip)?getResaDocFiles(r, docLabelZip):(veh?getVehDocFiles(veh, docLabelZip):[]);
+    } else {
+      docFilesZip=getResaDocFiles(r, docLabelZip);
+    }
   for(var dfi=0;dfi<docFilesZip.length;dfi++) {
       (function(url, name, folder){
         promises.push(fetch(url).then(function(resp){return resp.blob();}).then(function(blob){
@@ -4556,8 +4617,10 @@ function genPdfConfirmation(resaId, type, outputMode) {
   if(isCourtoisieResa(r)) {
     DEPART_DOCS=getRequiredDepartDocs(r).map(function(label){
       var isPermisLabel=(label==='Permis Chauffeur');
+      var isContratLabel=(label==='Contrat de Prêt');
+      var itemLabel=isPermisLabel?'Permis de conduire chauffeur (contrôlé)':(isContratLabel?'Contrat de prêt (document prêt)':(label+' (présence vérifiée)'));
       return {
-        label:isPermisLabel?'Permis de conduire chauffeur (contrôlé)':(label+' (présence vérifiée)'),
+        label:itemLabel,
         source:'resa',
         key:'doc_'+slugify(label),
         resaLabel:label
@@ -4870,7 +4933,9 @@ function mergeVehicleDocAnnexes(mainDoc, veh, r, annexType) {
     }
     if(r) {
       if(isCourtoisieResa(r)) {
-        // Justificatifs courtoisie + assurance (client ou véhicule) ci-dessus
+        getResaDocFiles(r, 'Contrat de Prêt').forEach(function(f){
+          toFetch.push({label:'Contrat de Prêt', url:f.url, name:f.name});
+        });
       } else {
         var resaAnnexDocs=[
           {label:'Contrat de Prêt', source:r, key:'doc_contrat_de_pr_t'},
@@ -5127,7 +5192,9 @@ function renderDocsList() {
     if(APP.docsFilter==='all'||APP.docsFilter==='contrat'||APP.docsFilter==='etat') {
       var docsListForResa=getResaDocsForResa(r);
       if(isCourtoisieResa(r)) {
-        docsListForResa=getResaDocFiles(r, 'Assurance').length?['Assurance']:[];
+        docsListForResa=[];
+        if(getResaDocFiles(r, 'Contrat de Prêt').length) docsListForResa.push('Contrat de Prêt');
+        if(getResaDocFiles(r, 'Assurance').length) docsListForResa.push('Assurance');
       }
       for(var k=0;k<docsListForResa.length;k++) {
         var docKey='doc_'+slugify(docsListForResa[k]);
@@ -6484,6 +6551,7 @@ function buildVehicleCardHtml(v, today) {
     var dueWrap=hasEcheanceDue(v)?'echeances-due':'';
     datesHtml='<div class="'+dueWrap+'" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--gray-light)">'+
       '<div style="font-size:12px;font-weight:700;margin-bottom:6px;color:'+(hasEcheanceDue(v)?'#991B1B':'var(--dark)')+'">Échéances'+(hasEcheanceDue(v)?' ⚠':'')+'</div>'+
+      (hasEcheanceDue(v)?'<p style="font-size:11px;color:#991B1B;margin:0 0 8px;line-height:1.4">Après travaux : mettez à jour date CT/révision (ou km)… Si atelier ouvert, vider via Modifier.</p>':'')+
       '<div class="form-group" style="margin-bottom:6px"><label class="form-label">Contrôle technique *</label>'+
       '<input type="date" class="form-input" value="'+(v.date_controle_technique||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_controle_technique\',this.value)"></div>'+
       (vehicleNeedsChrono(v)?'<div class="form-group" style="margin-bottom:6px"><label class="form-label">Chronotachygraphe *</label>'+
@@ -7156,6 +7224,9 @@ function openVehicleDocs(vehicleId) {
   var v=getVehicle(vehicleId); if(!v) return;
   document.getElementById('modalVehicleDocsTitle').textContent='Documents · '+v.immat;
   var html='';
+  if(isCourtoisieVehicle(v)) {
+    html+='<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:8px 10px;font-size:12px;color:#9A3412;margin-bottom:12px">Le <strong>contrat de prêt</strong> se dépose sur le <strong>prêt</strong> (réservation), pas sur cette fiche véhicule.</div>';
+  }
   var docLabels=getVehDocsForVehicle(v);
   for(var k=0;k<docLabels.length;k++) {
     var label=docLabels[k];
@@ -7318,7 +7389,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.48').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.49').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
