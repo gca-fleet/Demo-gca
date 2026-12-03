@@ -975,7 +975,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.49 · 03/12/2026';
+var APP_VERSION = 'v2.50 · 03/12/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1154,9 +1154,8 @@ function persistSetting(key, value) {
 
 var RESA_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur', 'Rapport Conso'];
 var VEH_DOCS = ['Carte Grise', 'Certificat Homologation', 'Agrément ADR'];
-var VEH_DOCS_COURTOISIE = [
-  'Assurance',
-  'Carte grise',
+var VEH_DOCS_COURTOISIE = ['Assurance', 'Carte grise'];
+var VEH_DOCS_COURTOISIE_PRESENCE = [
   'Constat à l\'amiable',
   'Dispositif crevaison',
   'Gilet jaune',
@@ -1268,7 +1267,7 @@ function getVehDocFiles(v, label) {
 
 function vehicleHasAllCourtoisieDocs(v) {
   if(!isCourtoisieVehicle(v)) return true;
-  var list=getVehDocsForVehicle(v);
+  var list=VEH_DOCS_COURTOISIE;
   for(var i=0;i<list.length;i++) {
     if(getVehDocFiles(v, list[i]).length===0) return false;
   }
@@ -1276,7 +1275,7 @@ function vehicleHasAllCourtoisieDocs(v) {
 }
 
 function getCourtoisiePresenceDocs() {
-  return VEH_DOCS_COURTOISIE.slice();
+  return VEH_DOCS_COURTOISIE_PRESENCE.slice();
 }
 
 function isCourtoisieLoanUploadLabel(label) {
@@ -1296,10 +1295,9 @@ function getResaDocsForResa(r) {
 }
 
 function getRequiredDepartDocs(r) {
-  // Courtoisie : présence des justificatifs véhicule + contrat de prêt + permis (assurance facultative)
+  // Courtoisie : présence (case départ) + contrat de prêt + permis (assurance facultative)
   if(isCourtoisieResa(r)) {
-    var presence=getCourtoisiePresenceDocs().filter(function(label){ return label!=='Assurance'; });
-    return presence.concat(['Contrat de Prêt', 'Permis Chauffeur']);
+    return getCourtoisiePresenceDocs().concat(['Contrat de Prêt', 'Permis Chauffeur']);
   }
   return ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur'];
 }
@@ -2993,25 +2991,15 @@ function openResaDetail(id) {
     html+='<div class="divider"></div><div class="section-title">Contrôle justificatifs dans la voiture</div>';
     html+='<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:8px 10px;font-size:12px;color:#9A3412;margin-bottom:10px">Cochez chaque élément après vérification de sa présence dans le véhicule. Le permis du chauffeur se contrôle juste en dessous (lié au prêt).</div>';
     if(veh && !vehicleHasAllCourtoisieDocs(veh)) {
-      html+='<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 10px;font-size:12px;color:#991B1B;margin-bottom:10px">⚠️ Des justificatifs manquent encore sur la fiche véhicule. Complétez-les via Véhicules → Docs.</div>';
+      html+='<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 10px;font-size:12px;color:#991B1B;margin-bottom:10px">⚠️ Carte grise et/ou assurance manquent sur la fiche véhicule. Complétez-les via Véhicules → Docs.</div>';
     }
-    for(var k=0;k<resaDocsList.length;k++) {
-      var docLabel=resaDocsList[k];
+    var presenceDocsList=getCourtoisiePresenceDocs();
+    for(var k=0;k<presenceDocsList.length;k++) {
+      var docLabel=presenceDocsList[k];
       var docKey='doc_'+slugify(docLabel);
-      var vehDocFiles=veh?getVehDocFiles(veh, docLabel):[];
-      var onFiche=vehDocFiles.length>0;
       var checkConfirmed=!!getDocsVerifies(r)[docKey];
-      var dossierBadge=onFiche?'<span style="font-size:11px;color:#065F46;font-weight:600">Dossier OK</span>':'<span style="font-size:11px;color:#B45309;font-weight:600">Absent fiche</span>';
       html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
-      html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;flex-wrap:wrap">';
       html+='<div class="doc-row-left"><span style="font-size:15px">'+(checkConfirmed?'✅':'⬜')+'</span>'+esc(docLabel)+'</div>';
-      html+=dossierBadge;
-      html+='</div>';
-      if(onFiche) {
-        for(var vfi=0;vfi<vehDocFiles.length;vfi++) {
-          html+='<div style="padding:2px 0 2px 22px;font-size:11px;color:var(--gray)">📎 '+esc(vehDocFiles[vfi].name||'document')+' (fiche véhicule)</div>';
-        }
-      }
       var cbId='docCheck_'+docKey+'_'+id;
       var cbColor=checkConfirmed?'color:#065F46':'color:var(--gray)';
       var cbDisabled=canEditDocChecks(r)?'':'disabled';
@@ -3731,7 +3719,7 @@ function openSignaturePad(resaId, type, who) {
     return;
   }
 
-  // Pour le départ : documents requis téléversés OU cochés (3 tracteurs / 8 courtoisie)
+  // Pour le départ : documents requis téléversés OU cochés (3 tracteurs / présence courtoisie + prêt)
   if(type==='depart') {
     var docsManquants=[];
     var requiredDocs=getRequiredDepartDocs(r);
@@ -7225,7 +7213,7 @@ function openVehicleDocs(vehicleId) {
   document.getElementById('modalVehicleDocsTitle').textContent='Documents · '+v.immat;
   var html='';
   if(isCourtoisieVehicle(v)) {
-    html+='<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:8px 10px;font-size:12px;color:#9A3412;margin-bottom:12px">Le <strong>contrat de prêt</strong> se dépose sur le <strong>prêt</strong> (réservation), pas sur cette fiche véhicule.</div>';
+    html+='<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:8px 10px;font-size:12px;color:#9A3412;margin-bottom:12px">Sur cette fiche : <strong>carte grise</strong> et <strong>assurance</strong> uniquement. Constats, triangle, gilet jaune, etc. sont cochés au <strong>départ du prêt</strong>. Le <strong>contrat de prêt</strong> se dépose sur le prêt (réservation), pas ici.</div>';
   }
   var docLabels=getVehDocsForVehicle(v);
   for(var k=0;k<docLabels.length;k++) {
@@ -7389,7 +7377,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.49').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.50').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
