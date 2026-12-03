@@ -975,7 +975,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.45 · 03/12/2026';
+var APP_VERSION = 'v2.46 · 03/12/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1156,7 +1156,6 @@ var RESA_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur', 'Rapport C
 var VEH_DOCS = ['Carte Grise', 'Certificat Homologation', 'Agrément ADR'];
 var VEH_DOCS_COURTOISIE = [
   'Contrat de prêt',
-  'Permis',
   'Assurance',
   'Carte grise',
   'Constat à l\'amiable',
@@ -1282,12 +1281,13 @@ function getResaDocsForResa(r) {
 }
 
 function getRequiredDepartDocs(r) {
-  if(isCourtoisieResa(r)) return VEH_DOCS_COURTOISIE.slice();
+  // Courtoisie : présence des justificatifs véhicule + contrôle du permis chauffeur
+  if(isCourtoisieResa(r)) return VEH_DOCS_COURTOISIE.concat(['Permis Chauffeur']);
   return ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur'];
 }
 
 function getLegacyDocVerifyField(label) {
-  if(label==='Permis Chauffeur') return 'permis_verifie';
+  if(label==='Permis Chauffeur' || label==='Permis') return 'permis_verifie';
   if(label==='Assurance') return 'assurance_verifiee';
   if(label==='Contrat de Prêt') return 'contrat_verifie';
   return null;
@@ -1295,8 +1295,9 @@ function getLegacyDocVerifyField(label) {
 
 function isResaDocSatisfied(r, label) {
   if(isCourtoisieResa(r)) {
-    var docKey='doc_'+slugify(label);
-    return !!getDocsVerifies(r)[docKey];
+    var legacy=getLegacyDocVerifyField(label);
+    if(legacy==='permis_verifie') return !!r.permis_verifie;
+    return !!getDocsVerifies(r)['doc_'+slugify(label)];
   }
   if(getDocFiles(r, 'doc_'+slugify(label)).length>0) return true;
   var field=getLegacyDocVerifyField(label);
@@ -2571,7 +2572,7 @@ function buildResaCard(r) {
       '<div class="archive-confirm-badge"><img src="'+ARCHIVE_CONFIRM_LOGO+'" alt="">Confirmation archivage — détail sur Drive</div></div>';
   }
   var docsHtml='';
-  var chipDocs=getResaDocsForResa(r);
+  var chipDocs=isCourtoisieResa(r)?getRequiredDepartDocs(r):getResaDocsForResa(r);
   for(var k=0;k<chipDocs.length;k++) {
     docsHtml+='<span class="doc-chip '+(isResaDocSatisfied(r,chipDocs[k])?'ok':'missing')+'">'+chipDocs[k].split(' ')[0]+'</span>';
   }
@@ -2944,32 +2945,28 @@ function openResaDetail(id) {
   if(r.entreprise) html+='<div class="info-row"><span class="info-label">Entreprise cliente</span><span class="info-value">'+esc(r.entreprise)+'</span></div>';
   if(r.note) html+='<div style="margin-top:8px;background:var(--light);padding:10px;border-radius:var(--radius-sm);font-size:13px">'+esc(r.note)+'</div>';
 
-  // Documents
-  html+='<div class="divider"></div><div class="section-title">Documents</div>';
-  var resaDocsList=getResaDocsForResa(r);
+  // Documents / contrôles départ
   var isCourtoisie=isCourtoisieResa(r);
-  for(var k=0;k<resaDocsList.length;k++) {
-    var docLabel=resaDocsList[k];
-    var docKey='doc_'+slugify(docLabel);
-    var isPermis=(!isCourtoisie && docLabel==='Permis Chauffeur');
-    var isAssurance=(!isCourtoisie && docLabel==='Assurance');
-    var isContrat=(!isCourtoisie && docLabel==='Contrat de Prêt');
-    var checkKey=isPermis?'permis_verifie':(isAssurance?'assurance_verifiee':(isContrat?'contrat_verifie':null));
-    var checkConfirmed=isCourtoisie ? !!getDocsVerifies(r)[docKey] : (checkKey?!!r[checkKey]:false);
-    var hasCheckbox=isCourtoisie || !!checkKey;
-    var displayLabel=isPermis?'Permis de conduire (chauffeur)':(isAssurance?'Mémo assurance':(isContrat?'Contrat de prêt':docLabel));
-
-    if(isCourtoisie) {
+  var resaDocsList=getResaDocsForResa(r);
+  if(isCourtoisie) {
+    html+='<div class="divider"></div><div class="section-title">Contrôle justificatifs dans la voiture</div>';
+    html+='<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:8px 10px;font-size:12px;color:#9A3412;margin-bottom:10px">Cochez chaque élément après vérification de sa présence dans le véhicule. Le permis du chauffeur se contrôle juste en dessous (lié au prêt).</div>';
+    if(veh && !vehicleHasAllCourtoisieDocs(veh)) {
+      html+='<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 10px;font-size:12px;color:#991B1B;margin-bottom:10px">⚠️ Des justificatifs manquent encore sur la fiche véhicule. Complétez-les via Véhicules → Docs.</div>';
+    }
+    for(var k=0;k<resaDocsList.length;k++) {
+      var docLabel=resaDocsList[k];
+      var docKey='doc_'+slugify(docLabel);
       var vehDocFiles=veh?getVehDocFiles(veh, docLabel):[];
       var onFiche=vehDocFiles.length>0;
+      var checkConfirmed=!!getDocsVerifies(r)[docKey];
       var dossierBadge=onFiche?'<span style="font-size:11px;color:#065F46;font-weight:600">Dossier OK</span>':'<span style="font-size:11px;color:#B45309;font-weight:600">Absent fiche</span>';
-      var confirmed=checkConfirmed;
       html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
       html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;flex-wrap:wrap">';
-      html+='<div class="doc-row-left"><span style="font-size:15px">'+(confirmed?'✅':'⬜')+'</span>'+esc(displayLabel)+'</div>';
+      html+='<div class="doc-row-left"><span style="font-size:15px">'+(checkConfirmed?'✅':'⬜')+'</span>'+esc(docLabel)+'</div>';
       html+=dossierBadge;
       html+='</div>';
-      if(onFiche && veh) {
+      if(onFiche) {
         for(var vfi=0;vfi<vehDocFiles.length;vfi++) {
           html+='<div style="padding:2px 0 2px 22px;font-size:11px;color:var(--gray)">📎 '+esc(vehDocFiles[vfi].name||'document')+' (fiche véhicule)</div>';
         }
@@ -2981,37 +2978,56 @@ function openResaDetail(id) {
       html+='<input type="checkbox" id="'+cbId+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled+' onchange="saveResaDocVerify(\''+id+'\',\''+docKey+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
       html+='Je confirme la présence de cet élément dans le véhicule au départ</label>';
       html+='</div>';
-      continue;
     }
-
-    var docFiles=getResaDocFiles(r, docLabel);
-    var hasDoc=docFiles.length>0;
-    var confirmed=hasDoc||checkConfirmed;
-
+    var permisOk=!!r.permis_verifie;
+    var permisCbId='permisCheck_'+id;
+    html+='<div class="divider"></div><div class="section-title">Permis du chauffeur</div>';
     html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
-    html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%">';
-    html+='<div class="doc-row-left"><span style="font-size:15px">'+(confirmed?'✅':'⬜')+'</span>'+esc(displayLabel)+(docFiles.length>1?' ('+docFiles.length+')':'')+'</div>';
-    html+='<div class="doc-row-actions">';
-    html+='<label class="btn btn-primary btn-xs" for="upDoc_'+docKey+'_'+id+'">+ Fichier</label>';
-    html+='<input type="file" id="upDoc_'+docKey+'_'+id+'" accept=".pdf,.doc,.docx,image/*" onchange="uploadResaDoc(\''+id+'\',\''+docKey+'\',this)">';
-    html+='</div></div>';
-    for(var fi=0;fi<docFiles.length;fi++) {
-      html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 4px 22px;font-size:12px;color:var(--gray)">';
-      html+='<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(docFiles[fi].name||'document')+'</span>';
-      html+='<div style="display:flex;gap:6px;flex-shrink:0">';
-      html+='<button class="btn btn-light btn-xs" onclick="downloadResaDoc(\''+id+'\',\''+docKey+'\','+fi+')">↓</button>';
-      if(APP.isAdmin) html+='<button class="btn btn-danger btn-xs" onclick="deleteResaDoc(\''+id+'\',\''+docKey+'\','+fi+')">✕</button>';
-      html+='</div></div>';
-    }
-    if(hasCheckbox) {
-      var cbId2=(isPermis?'permisCheck_':(isAssurance?'assuranceCheck_':'contratCheck_'))+id;
-      var cbColor2=checkConfirmed?'color:#065F46':'color:var(--gray)';
-      var cbDisabled2=canEditDocChecks(r)?'':'disabled';
-      html+='<label id="lbl_'+cbId2+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+cbColor2+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
-      html+='<input type="checkbox" id="'+cbId2+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled2+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
-      html+='Je confirme être en possession de ce document (sans le téléverser)</label>';
-    }
+    html+='<div class="doc-row-left"><span style="font-size:15px">'+(permisOk?'✅':'⬜')+'</span>Permis de conduire (chauffeur)</div>';
+    html+='<label id="lbl_'+permisCbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+(permisOk?'color:#065F46':'color:var(--gray)')+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
+    html+='<input type="checkbox" id="'+permisCbId+'" '+(permisOk?'checked':'')+' '+(canEditDocChecks(r)?'':'disabled')+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
+    html+='Je confirme avoir contrôlé le permis du chauffeur pour ce prêt</label>';
     html+='</div>';
+  } else {
+    html+='<div class="divider"></div><div class="section-title">Documents</div>';
+    for(var k=0;k<resaDocsList.length;k++) {
+      var docLabel=resaDocsList[k];
+      var docKey='doc_'+slugify(docLabel);
+      var docFiles=getResaDocFiles(r, docLabel);
+      var hasDoc=docFiles.length>0;
+      var isPermis=(docLabel==='Permis Chauffeur');
+      var isAssurance=(docLabel==='Assurance');
+      var isContrat=(docLabel==='Contrat de Prêt');
+      var checkKey=isPermis?'permis_verifie':(isAssurance?'assurance_verifiee':(isContrat?'contrat_verifie':null));
+      var checkConfirmed=checkKey?!!r[checkKey]:false;
+      var confirmed=hasDoc||checkConfirmed;
+      var displayLabel=isPermis?'Permis de conduire (chauffeur)':(isAssurance?'Mémo assurance':(isContrat?'Contrat de prêt':docLabel));
+
+      html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
+      html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%">';
+      html+='<div class="doc-row-left"><span style="font-size:15px">'+(confirmed?'✅':'⬜')+'</span>'+esc(displayLabel)+(docFiles.length>1?' ('+docFiles.length+')':'')+'</div>';
+      html+='<div class="doc-row-actions">';
+      html+='<label class="btn btn-primary btn-xs" for="upDoc_'+docKey+'_'+id+'">+ Fichier</label>';
+      html+='<input type="file" id="upDoc_'+docKey+'_'+id+'" accept=".pdf,.doc,.docx,image/*" onchange="uploadResaDoc(\''+id+'\',\''+docKey+'\',this)">';
+      html+='</div></div>';
+      for(var fi=0;fi<docFiles.length;fi++) {
+        html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 4px 22px;font-size:12px;color:var(--gray)">';
+        html+='<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(docFiles[fi].name||'document')+'</span>';
+        html+='<div style="display:flex;gap:6px;flex-shrink:0">';
+        html+='<button class="btn btn-light btn-xs" onclick="downloadResaDoc(\''+id+'\',\''+docKey+'\','+fi+')">↓</button>';
+        if(APP.isAdmin) html+='<button class="btn btn-danger btn-xs" onclick="deleteResaDoc(\''+id+'\',\''+docKey+'\','+fi+')">✕</button>';
+        html+='</div></div>';
+      }
+      if(checkKey) {
+        var cbId2=(isPermis?'permisCheck_':(isAssurance?'assuranceCheck_':'contratCheck_'))+id;
+        var cbColor2=checkConfirmed?'color:#065F46':'color:var(--gray)';
+        var cbDisabled2=canEditDocChecks(r)?'':'disabled';
+        html+='<label id="lbl_'+cbId2+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+cbColor2+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
+        html+='<input type="checkbox" id="'+cbId2+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled2+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
+        html+='Je confirme être en possession de ce document (sans le téléverser)</label>';
+      }
+      html+='</div>';
+    }
   }
 
   var dD=canEditDepart?'':'disabled';
@@ -3628,7 +3644,12 @@ function openSignaturePad(resaId, type, who) {
       if(!isResaDocSatisfied(r, requiredDocs[di])) docsManquants.push(requiredDocs[di]);
     }
     if(docsManquants.length>0) {
-      showAlert('Documents requis avant de signer : '+docsManquants.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.', '📋');
+      showAlert(
+        isCourtoisieResa(r)
+          ? ('À confirmer avant de signer : '+docsManquants.join(', ')+'. Cochez la présence dans la voiture et le contrôle du permis chauffeur.')
+          : ('Documents requis avant de signer : '+docsManquants.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.'),
+        '📋'
+      );
       return;
     }
   }
@@ -3745,11 +3766,11 @@ function saveDriverInfo(resaId) {
     chauffeur_prenom: document.getElementById('drvPrenom_'+resaId).value.trim(),
     chauffeur_telephone: document.getElementById('drvTel_'+resaId).value.trim()
   };
+  var pEl=document.getElementById('permisCheck_'+resaId);
+  if(pEl) data.permis_verifie=pEl.checked;
   if(!isCourtoisieResa(r)) {
-    var pEl=document.getElementById('permisCheck_'+resaId);
     var aEl=document.getElementById('assuranceCheck_'+resaId);
     var cEl=document.getElementById('contratCheck_'+resaId);
-    if(pEl) data.permis_verifie=pEl.checked;
     if(aEl) data.assurance_verifiee=aEl.checked;
     if(cEl) data.contrat_verifie=cEl.checked;
   }
@@ -3908,8 +3929,9 @@ function addResaToZip(zip, r, folderPrefix, scope) {
     var courtoisieDocs=getResaDocsForResa(r);
     for(var cvi=0;cvi<courtoisieDocs.length;cvi++) {
       var cvKey='doc_'+slugify(courtoisieDocs[cvi]);
-      fiche+=courtoisieDocs[cvi]+' vérifié: '+(verifiesZip[cvKey]?'Oui':'Non')+'\n';
+      fiche+=courtoisieDocs[cvi]+' (présence): '+(verifiesZip[cvKey]?'Oui':'Non')+'\n';
     }
+    fiche+='Permis chauffeur vérifié: '+(r.permis_verifie?'Oui':'Non')+'\n';
   } else {
     fiche+='Permis vérifié: '+(r.permis_verifie?'Oui':'Non')+'\n';
     fiche+='Assurance vérifiée: '+(r.assurance_verifiee?'Oui':'Non')+'\n';
@@ -4476,7 +4498,13 @@ function genPdfConfirmation(resaId, type, outputMode) {
   var DEPART_DOCS;
   if(isCourtoisieResa(r)) {
     DEPART_DOCS=getRequiredDepartDocs(r).map(function(label){
-      return {label:label, source:'resa', key:'doc_'+slugify(label), resaLabel:label};
+      var isPermisLabel=(label==='Permis Chauffeur');
+      return {
+        label:isPermisLabel?'Permis de conduire chauffeur (contrôlé)':(label+' (présence vérifiée)'),
+        source:'resa',
+        key:'doc_'+slugify(label),
+        resaLabel:label
+      };
     });
   } else {
     DEPART_DOCS = [
@@ -4491,7 +4519,9 @@ function genPdfConfirmation(resaId, type, outputMode) {
   var RETOUR_DOCS = isCourtoisieResa(r) ? [] : [{label:'Rapport de consommation', source:'resa', key:'doc_'+slugify('Rapport Conso'), resaLabel:'Rapport Conso'}];
 
   var docList = type==='depart'?DEPART_DOCS:RETOUR_DOCS;
-  var docLabel = type==='depart'?'DOCUMENTS À REMETTRE AU DÉPART':'RÉCAPITULATIF DOCUMENTS';
+  var docLabel = type==='depart'
+    ? (isCourtoisieResa(r)?'CONTRÔLE JUSTIFICATIFS & PERMIS':'DOCUMENTS À REMETTRE AU DÉPART')
+    : 'RÉCAPITULATIF DOCUMENTS';
 
   // Calculer les états de chaque document
   var docStates=docList.map(function(item){
@@ -7215,7 +7245,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.45').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.46').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
