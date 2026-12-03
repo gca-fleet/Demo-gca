@@ -975,7 +975,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.46 · 03/12/2026';
+var APP_VERSION = 'v2.48 · 03/12/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1275,14 +1275,18 @@ function vehicleHasAllCourtoisieDocs(v) {
   return true;
 }
 
+function getCourtoisiePresenceDocs() {
+  return VEH_DOCS_COURTOISIE.filter(function(label){ return label!=='Assurance'; });
+}
+
 function getResaDocsForResa(r) {
-  if(isCourtoisieResa(r)) return VEH_DOCS_COURTOISIE.slice();
+  if(isCourtoisieResa(r)) return getCourtoisiePresenceDocs();
   return RESA_DOCS.slice();
 }
 
 function getRequiredDepartDocs(r) {
-  // Courtoisie : présence des justificatifs véhicule + contrôle du permis chauffeur
-  if(isCourtoisieResa(r)) return VEH_DOCS_COURTOISIE.concat(['Permis Chauffeur']);
+  // Courtoisie : présence des justificatifs véhicule + contrôle du permis chauffeur (assurance facultative)
+  if(isCourtoisieResa(r)) return getCourtoisiePresenceDocs().concat(['Permis Chauffeur']);
   return ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur'];
 }
 
@@ -1297,6 +1301,7 @@ function isResaDocSatisfied(r, label) {
   if(isCourtoisieResa(r)) {
     var legacy=getLegacyDocVerifyField(label);
     if(legacy==='permis_verifie') return !!r.permis_verifie;
+    if(label==='Assurance') return !!r.assurance_verifiee || getResaDocFiles(r, 'Assurance').length>0;
     return !!getDocsVerifies(r)['doc_'+slugify(label)];
   }
   if(getDocFiles(r, 'doc_'+slugify(label)).length>0) return true;
@@ -1305,8 +1310,15 @@ function isResaDocSatisfied(r, label) {
 }
 
 function getResaDocFiles(r, label) {
-  if(isCourtoisieResa(r)) return [];
+  if(isCourtoisieResa(r) && label!=='Assurance') return [];
   return getDocFiles(r, 'doc_'+slugify(label));
+}
+
+function getCourtoisieAssuranceChoice(r, veh) {
+  var clientFiles=getResaDocFiles(r, 'Assurance');
+  if(clientFiles.length>0) return {source:'client', label:'Assurance client (fournie au prêt)', files:clientFiles};
+  var vehFiles=veh?getVehDocFiles(veh, 'Assurance'):[];
+  return {source:'vehicle', label:'Assurance véhicule de courtoisie', files:vehFiles};
 }
 
 function vehicleNeedsRegulatoryDates(vOrGroup) {
@@ -2988,6 +3000,35 @@ function openResaDetail(id) {
     html+='<input type="checkbox" id="'+permisCbId+'" '+(permisOk?'checked':'')+' '+(canEditDocChecks(r)?'':'disabled')+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
     html+='Je confirme avoir contrôlé le permis du chauffeur pour ce prêt</label>';
     html+='</div>';
+  var assuranceChoice=getCourtoisieAssuranceChoice(r, veh);
+  var assuranceDocKey='doc_'+slugify('Assurance');
+  var clientAssurFiles=getResaDocFiles(r, 'Assurance');
+  var pdfBadge=assuranceChoice.source==='client'
+    ?'<span style="font-size:11px;background:#ECFDF5;color:#065F46;border:1px solid #6EE7B7;border-radius:6px;padding:2px 8px;font-weight:600">PDF = client</span>'
+    :'<span style="font-size:11px;background:#EFF6FF;color:#1E40AF;border:1px solid #93C5FD;border-radius:6px;padding:2px 8px;font-weight:600">PDF = véhicule</span>';
+  html+='<div class="divider"></div><div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Assurance (facultatif)</span>'+pdfBadge+'</div>';
+  html+='<div style="background:#F8FAFC;border:1px solid var(--gray-light);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--gray);margin-bottom:10px">Téléversez un mémo assurance client pour l\'inclure au PDF/ZIP à la place de la fiche véhicule. Sans fichier, l\'assurance du véhicule de courtoisie est utilisée.</div>';
+  html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
+  html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%">';
+  html+='<div class="doc-row-left"><span style="font-size:15px">'+(clientAssurFiles.length>0?'✅':'⬜')+'</span>Mémo assurance client</div>';
+  html+='<div class="doc-row-actions">';
+  html+='<label class="btn btn-primary btn-xs" for="upDoc_'+assuranceDocKey+'_'+id+'">+ Fichier</label>';
+  html+='<input type="file" id="upDoc_'+assuranceDocKey+'_'+id+'" accept=".pdf,.doc,.docx,image/*" onchange="uploadResaDoc(\''+id+'\',\''+assuranceDocKey+'\',this)">';
+  html+='</div></div>';
+  for(var afi=0;afi<clientAssurFiles.length;afi++) {
+    html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 4px 22px;font-size:12px;color:var(--gray)">';
+    html+='<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(clientAssurFiles[afi].name||'document')+'</span>';
+    html+='<div style="display:flex;gap:6px;flex-shrink:0">';
+    html+='<button class="btn btn-light btn-xs" onclick="downloadResaDoc(\''+id+'\',\''+assuranceDocKey+'\','+afi+')">↓</button>';
+    if(APP.isAdmin) html+='<button class="btn btn-danger btn-xs" onclick="deleteResaDoc(\''+id+'\',\''+assuranceDocKey+'\','+afi+')">✕</button>';
+    html+='</div></div>';
+  }
+  if(assuranceChoice.source==='vehicle' && assuranceChoice.files.length>0) {
+    for(var vafi=0;vafi<assuranceChoice.files.length;vafi++) {
+      html+='<div style="padding:2px 0 2px 22px;font-size:11px;color:var(--gray)">📎 '+esc(assuranceChoice.files[vafi].name||'document')+' (fiche véhicule)</div>';
+    }
+  }
+  html+='</div>';
   } else {
     html+='<div class="divider"></div><div class="section-title">Documents</div>';
     for(var k=0;k<resaDocsList.length;k++) {
@@ -3299,7 +3340,8 @@ function doDeleteResa(id) {
 function uploadResaDoc(resaId, docKey, input) {
   var file=input.files[0]; if(!file) return;
   var r=getResa(resaId); if(!r) return;
-  if(isCourtoisieResa(r)) { showAlert('Pour les voitures de courtoisie, déposez les justificatifs sur la fiche véhicule (bouton Docs).', '📄'); input.value=''; return; }
+  var assurKey='doc_'+slugify('Assurance');
+  if(isCourtoisieResa(r) && docKey!==assurKey) { showAlert('Pour les voitures de courtoisie, seul le mémo assurance client peut être déposé sur le prêt. Les autres justificatifs sont sur la fiche véhicule (bouton Docs).', '📄'); input.value=''; return; }
   showLoader('Upload document...');
   var reader=new FileReader();
   reader.onload=function(e) {
@@ -3336,7 +3378,8 @@ function deleteResaDoc(resaId, docKey, index) {
 
 function doDeleteResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
-  if(isCourtoisieResa(r)) { showAlert('Documents sur la fiche véhicule uniquement.', '📄'); return; }
+  var assurKeyDel='doc_'+slugify('Assurance');
+  if(isCourtoisieResa(r) && docKey!==assurKeyDel) { showAlert('Documents sur la fiche véhicule uniquement.', '📄'); return; }
   var files, update={};
   files=getDocFiles(r, docKey).slice();
   var fileToDelete=files[index];
@@ -3363,7 +3406,8 @@ function doDeleteResaDoc(resaId, docKey, index) {
 
 function downloadResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
-  if(isCourtoisieResa(r)) return;
+  var assurKeyDl='doc_'+slugify('Assurance');
+  if(isCourtoisieResa(r) && docKey!==assurKeyDl) return;
   var files=getDocFiles(r, docKey);
   var file=files[index]; if(!file) return;
   var a=document.createElement('a');
@@ -3932,6 +3976,8 @@ function addResaToZip(zip, r, folderPrefix, scope) {
       fiche+=courtoisieDocs[cvi]+' (présence): '+(verifiesZip[cvKey]?'Oui':'Non')+'\n';
     }
     fiche+='Permis chauffeur vérifié: '+(r.permis_verifie?'Oui':'Non')+'\n';
+    var assurZipMeta=getCourtoisieAssuranceChoice(r, veh);
+    fiche+='Assurance PDF: '+(assurZipMeta.source==='client'?'fournie au prêt (client)':'fiche véhicule')+'\n';
   } else {
     fiche+='Permis vérifié: '+(r.permis_verifie?'Oui':'Non')+'\n';
     fiche+='Assurance vérifiée: '+(r.assurance_verifiee?'Oui':'Non')+'\n';
@@ -3956,6 +4002,17 @@ function addResaToZip(zip, r, folderPrefix, scope) {
           zip.file(prefix+folder+name, blob);
         }).catch(function(){}));
       })(docFilesZip[dfi].url, (dfi+1)+'_'+(docFilesZip[dfi].name||docLabelZip+'.pdf'), isCourtoisieResa(r)?'documents_vehicule/':'documents/');
+    }
+  }
+  if(isCourtoisieResa(r) && veh && (scope==='all'||scope==='depart')) {
+    var assurZipChoice=getCourtoisieAssuranceChoice(r, veh);
+    var assurZipFolder=assurZipChoice.source==='client'?'documents/':'documents_vehicule/';
+    for(var azi=0;azi<assurZipChoice.files.length;azi++) {
+      (function(url, name, folder){
+        promises.push(fetch(url).then(function(resp){return resp.blob();}).then(function(blob){
+          zip.file(prefix+folder+name, blob);
+        }).catch(function(){}));
+      })(assurZipChoice.files[azi].url, (azi+1)+'_'+(assurZipChoice.files[azi].name||'Assurance.pdf'), assurZipFolder);
     }
   }
 
@@ -4506,6 +4563,13 @@ function genPdfConfirmation(resaId, type, outputMode) {
         resaLabel:label
       };
     });
+    var assurPdfChoice=getCourtoisieAssuranceChoice(r, veh);
+    DEPART_DOCS.push({
+      label:'Mémo assurance ('+(assurPdfChoice.source==='client'?'client — prêt':'véhicule courtoisie')+', facultatif)',
+      source:'resa',
+      key:'doc_'+slugify('Assurance'),
+      resaLabel:'Assurance'
+    });
   } else {
     DEPART_DOCS = [
       {label:'Copie carte grise du véhicule', source:'vehicle', key:'doc_carte_grise'},
@@ -4791,15 +4855,22 @@ function mergeVehicleDocAnnexes(mainDoc, veh, r, annexType) {
   if(annexType==='depart') {
     if(veh) {
       var vehAnnexLabels=getVehDocsForVehicle(veh);
+      var assurAnnexChoice=r&&isCourtoisieResa(r)?getCourtoisieAssuranceChoice(r, veh):null;
       vehAnnexLabels.forEach(function(label){
+        if(assurAnnexChoice && label==='Assurance') return;
         getVehDocFiles(veh, label).forEach(function(f){
           toFetch.push({label:label, url:f.url, name:f.name});
         });
       });
+      if(assurAnnexChoice && assurAnnexChoice.files.length) {
+        assurAnnexChoice.files.forEach(function(f){
+          toFetch.push({label:assurAnnexChoice.label, url:f.url, name:f.name});
+        });
+      }
     }
     if(r) {
       if(isCourtoisieResa(r)) {
-        // Documents déjà attachés via la fiche véhicule ci-dessus
+        // Justificatifs courtoisie + assurance (client ou véhicule) ci-dessus
       } else {
         var resaAnnexDocs=[
           {label:'Contrat de Prêt', source:r, key:'doc_contrat_de_pr_t'},
@@ -5055,8 +5126,10 @@ function renderDocsList() {
     // Documents
     if(APP.docsFilter==='all'||APP.docsFilter==='contrat'||APP.docsFilter==='etat') {
       var docsListForResa=getResaDocsForResa(r);
+      if(isCourtoisieResa(r)) {
+        docsListForResa=getResaDocFiles(r, 'Assurance').length?['Assurance']:[];
+      }
       for(var k=0;k<docsListForResa.length;k++) {
-        if(isCourtoisieResa(r)) continue;
         var docKey='doc_'+slugify(docsListForResa[k]);
         var docFilesList=getResaDocFiles(r, docsListForResa[k]);
         if(docFilesList.length===0) continue;
@@ -7245,7 +7318,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.46').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.48').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
