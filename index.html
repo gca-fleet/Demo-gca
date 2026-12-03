@@ -873,10 +873,10 @@ input[type="file"] { display: none; }
       <div class="form-group"><label class="form-label">Kilométrage actuel *</label><input type="number" class="form-input" id="vehKm" placeholder="0"></div>
       <div id="vehEcheancesBlock" class="echeances-required">
         <div class="section-title">Échéances</div>
-        <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Obligatoires hors tracteurs de démonstration. CT et Chrono requis ; révision = date et/ou km.</p>
+        <p style="font-size:11px;color:var(--gray);margin-bottom:8px">Obligatoires hors tracteurs de démonstration. CT requis (chrono aussi sauf voitures de courtoisie) ; révision = date et/ou km.</p>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div class="form-group"><label class="form-label">Contrôle technique *</label><input type="date" class="form-input" id="vehCT"></div>
-          <div class="form-group"><label class="form-label">Chronotachygraphe *</label><input type="date" class="form-input" id="vehChrono"></div>
+          <div class="form-group" id="vehChronoWrap"><label class="form-label">Chronotachygraphe *</label><input type="date" class="form-input" id="vehChrono"></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div class="form-group"><label class="form-label">Révision (date)</label><input type="date" class="form-input" id="vehRevision"></div>
@@ -975,7 +975,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.44 · 03/12/2026';
+var APP_VERSION = 'v2.45 · 03/12/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1153,7 +1153,8 @@ function persistSetting(key, value) {
 }
 
 var RESA_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur', 'Rapport Conso'];
-var RESA_DOCS_COURTOISIE = [
+var VEH_DOCS = ['Carte Grise', 'Certificat Homologation', 'Agrément ADR'];
+var VEH_DOCS_COURTOISIE = [
   'Contrat de prêt',
   'Permis',
   'Assurance',
@@ -1163,7 +1164,6 @@ var RESA_DOCS_COURTOISIE = [
   'Gilet jaune',
   'Triangle'
 ];
-var VEH_DOCS = ['Carte Grise', 'Certificat Homologation', 'Agrément ADR'];
 var DEFAULT_VEHICLE_GROUP = 'Tracteurs de démonstration';
 var VEHICLE_GROUPS = [
   'Tracteurs de démonstration',
@@ -1214,13 +1214,17 @@ function getVehicleGroup(v) {
   return DEFAULT_VEHICLE_GROUP;
 }
 
+function isCourtoisieVehicle(vOrGroup) {
+  var group=typeof vOrGroup==='string'?vOrGroup:getVehicleGroup(vOrGroup);
+  return group==='Voitures de courtoisie';
+}
+
 function vehicleNeedsAdBlue(v) {
-  return getVehicleGroup(v)!=='Voitures de courtoisie';
+  return !isCourtoisieVehicle(v);
 }
 
 function isCourtoisieResa(r) {
-  var veh=r && getVehicle(r.vehicle_id);
-  return getVehicleGroup(veh)==='Voitures de courtoisie';
+  return isCourtoisieVehicle(getVehicle(r && r.vehicle_id));
 }
 
 function parseJsonObject(val) {
@@ -1236,16 +1240,49 @@ function getDocsVerifies(r) {
   return parseJsonObject(r && r.docs_verifies);
 }
 
-function getDocsExtra(r) {
-  return parseJsonObject(r && r.docs_extra);
+function getVehDocsExtra(v) {
+  return parseJsonObject(v && v.veh_docs_extra);
+}
+
+function getVehDocsForGroup(group) {
+  return isCourtoisieVehicle(group) ? VEH_DOCS_COURTOISIE.slice() : VEH_DOCS.slice();
+}
+
+function getVehDocsForVehicle(v) {
+  return getVehDocsForGroup(getVehicleGroup(v));
+}
+
+function isLegacyVehDocColumn(label) {
+  return VEH_DOCS.indexOf(label)>=0 || label==='Carte grise' || label==='Carte Grise';
+}
+
+function getVehDocFiles(v, label) {
+  if(!v || !label) return [];
+  var vkey='doc_'+slugify(label);
+  if(isLegacyVehDocColumn(label)) return getDocFiles(v, vkey);
+  var extra=getVehDocsExtra(v);
+  var files=extra[vkey];
+  if(!files) return [];
+  if(Array.isArray(files)) return files;
+  return [{url:files, name:'document'}];
+}
+
+function vehicleHasAllCourtoisieDocs(v) {
+  if(!isCourtoisieVehicle(v)) return true;
+  var list=getVehDocsForVehicle(v);
+  for(var i=0;i<list.length;i++) {
+    if(getVehDocFiles(v, list[i]).length===0) return false;
+  }
+  return true;
 }
 
 function getResaDocsForResa(r) {
-  return isCourtoisieResa(r) ? RESA_DOCS_COURTOISIE.slice() : RESA_DOCS.slice();
+  if(isCourtoisieResa(r)) return VEH_DOCS_COURTOISIE.slice();
+  return RESA_DOCS.slice();
 }
 
 function getRequiredDepartDocs(r) {
-  if(isCourtoisieResa(r)) return RESA_DOCS_COURTOISIE.slice();
+  if(isCourtoisieResa(r)) return VEH_DOCS_COURTOISIE.slice();
   return ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur'];
 }
 
@@ -1256,29 +1293,29 @@ function getLegacyDocVerifyField(label) {
   return null;
 }
 
-function getResaDocFiles(r, label) {
-  var docKey='doc_'+slugify(label);
-  if(isCourtoisieResa(r)) {
-    var files=getDocsExtra(r)[docKey];
-    if(!files) return [];
-    if(Array.isArray(files)) return files;
-    return [{url:files, name:'document'}];
-  }
-  return getDocFiles(r, docKey);
-}
-
 function isResaDocSatisfied(r, label) {
-  if(getResaDocFiles(r, label).length>0) return true;
-  var docKey='doc_'+slugify(label);
-  if(isCourtoisieResa(r)) return !!getDocsVerifies(r)[docKey];
+  if(isCourtoisieResa(r)) {
+    var docKey='doc_'+slugify(label);
+    return !!getDocsVerifies(r)[docKey];
+  }
+  if(getDocFiles(r, 'doc_'+slugify(label)).length>0) return true;
   var field=getLegacyDocVerifyField(label);
   return field ? !!r[field] : false;
 }
 
+function getResaDocFiles(r, label) {
+  if(isCourtoisieResa(r)) return [];
+  return getDocFiles(r, 'doc_'+slugify(label));
+}
+
 function vehicleNeedsRegulatoryDates(vOrGroup) {
   var group=typeof vOrGroup==='string'?vOrGroup:getVehicleGroup(vOrGroup);
-  // Pas de CT / tachy / révision pour les tracteurs de démonstration
   return group!=='Tracteurs de démonstration';
+}
+
+function vehicleNeedsChrono(vOrGroup) {
+  if(isCourtoisieVehicle(vOrGroup)) return false;
+  return vehicleNeedsRegulatoryDates(vOrGroup);
 }
 
 function isDateDue(dateStr) {
@@ -1292,7 +1329,7 @@ function isCtDue(v) {
 }
 
 function isChronoDue(v) {
-  return !!(v && vehicleNeedsRegulatoryDates(v) && isDateDue(v.date_chronotachygraphe));
+  return !!(v && vehicleNeedsChrono(v) && isDateDue(v.date_chronotachygraphe));
 }
 
 function isRevisionDue(v) {
@@ -2914,16 +2951,42 @@ function openResaDetail(id) {
   for(var k=0;k<resaDocsList.length;k++) {
     var docLabel=resaDocsList[k];
     var docKey='doc_'+slugify(docLabel);
-    var docFiles=getResaDocFiles(r, docLabel);
-    var hasDoc=docFiles.length>0;
     var isPermis=(!isCourtoisie && docLabel==='Permis Chauffeur');
     var isAssurance=(!isCourtoisie && docLabel==='Assurance');
     var isContrat=(!isCourtoisie && docLabel==='Contrat de Prêt');
     var checkKey=isPermis?'permis_verifie':(isAssurance?'assurance_verifiee':(isContrat?'contrat_verifie':null));
     var checkConfirmed=isCourtoisie ? !!getDocsVerifies(r)[docKey] : (checkKey?!!r[checkKey]:false);
     var hasCheckbox=isCourtoisie || !!checkKey;
-    var confirmed=hasDoc||checkConfirmed;
     var displayLabel=isPermis?'Permis de conduire (chauffeur)':(isAssurance?'Mémo assurance':(isContrat?'Contrat de prêt':docLabel));
+
+    if(isCourtoisie) {
+      var vehDocFiles=veh?getVehDocFiles(veh, docLabel):[];
+      var onFiche=vehDocFiles.length>0;
+      var dossierBadge=onFiche?'<span style="font-size:11px;color:#065F46;font-weight:600">Dossier OK</span>':'<span style="font-size:11px;color:#B45309;font-weight:600">Absent fiche</span>';
+      var confirmed=checkConfirmed;
+      html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
+      html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;flex-wrap:wrap">';
+      html+='<div class="doc-row-left"><span style="font-size:15px">'+(confirmed?'✅':'⬜')+'</span>'+esc(displayLabel)+'</div>';
+      html+=dossierBadge;
+      html+='</div>';
+      if(onFiche && veh) {
+        for(var vfi=0;vfi<vehDocFiles.length;vfi++) {
+          html+='<div style="padding:2px 0 2px 22px;font-size:11px;color:var(--gray)">📎 '+esc(vehDocFiles[vfi].name||'document')+' (fiche véhicule)</div>';
+        }
+      }
+      var cbId='docCheck_'+docKey+'_'+id;
+      var cbColor=checkConfirmed?'color:#065F46':'color:var(--gray)';
+      var cbDisabled=canEditDocChecks(r)?'':'disabled';
+      html+='<label id="lbl_'+cbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+cbColor+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
+      html+='<input type="checkbox" id="'+cbId+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled+' onchange="saveResaDocVerify(\''+id+'\',\''+docKey+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
+      html+='Je confirme la présence de cet élément dans le véhicule au départ</label>';
+      html+='</div>';
+      continue;
+    }
+
+    var docFiles=getResaDocFiles(r, docLabel);
+    var hasDoc=docFiles.length>0;
+    var confirmed=hasDoc||checkConfirmed;
 
     html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
     html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%">';
@@ -2941,14 +3004,11 @@ function openResaDetail(id) {
       html+='</div></div>';
     }
     if(hasCheckbox) {
-      var cbId=isCourtoisie ? ('docCheck_'+docKey+'_'+id) : ((isPermis?'permisCheck_':(isAssurance?'assuranceCheck_':'contratCheck_'))+id);
-      var cbColor=checkConfirmed?'color:#065F46':'color:var(--gray)';
-      var cbDisabled=canEditDocChecks(r)?'':'disabled';
-      var cbOnChange=isCourtoisie
-        ? ('saveResaDocVerify(\''+id+'\',\''+docKey+'\');updateCheckLabel(this)')
-        : ('saveDriverInfo(\''+id+'\');updateCheckLabel(this)');
-      html+='<label id="lbl_'+cbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+cbColor+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
-      html+='<input type="checkbox" id="'+cbId+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled+' onchange="'+cbOnChange+'" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
+      var cbId2=(isPermis?'permisCheck_':(isAssurance?'assuranceCheck_':'contratCheck_'))+id;
+      var cbColor2=checkConfirmed?'color:#065F46':'color:var(--gray)';
+      var cbDisabled2=canEditDocChecks(r)?'':'disabled';
+      html+='<label id="lbl_'+cbId2+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+cbColor2+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
+      html+='<input type="checkbox" id="'+cbId2+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled2+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
       html+='Je confirme être en possession de ce document (sans le téléverser)</label>';
     }
     html+='</div>';
@@ -3223,6 +3283,7 @@ function doDeleteResa(id) {
 function uploadResaDoc(resaId, docKey, input) {
   var file=input.files[0]; if(!file) return;
   var r=getResa(resaId); if(!r) return;
+  if(isCourtoisieResa(r)) { showAlert('Pour les voitures de courtoisie, déposez les justificatifs sur la fiche véhicule (bouton Docs).', '📄'); input.value=''; return; }
   showLoader('Upload document...');
   var reader=new FileReader();
   reader.onload=function(e) {
@@ -3232,25 +3293,13 @@ function uploadResaDoc(resaId, docKey, input) {
       if(res.error) throw res.error;
       var url=getPublicUrl('daf-documents', path);
       var update={};
-      if(isCourtoisieResa(r)) {
-        var extra=getDocsExtra(r);
-        var files=(Array.isArray(extra[docKey])?extra[docKey]:(extra[docKey]?[{url:extra[docKey],name:'document'}]:[])).slice();
-        files.push({url:url, name:file.name});
-        extra[docKey]=files;
-        var verifies=getDocsVerifies(r);
-        verifies[docKey]=true;
-        update.docs_extra=extra;
-        update.docs_verifies=verifies;
-      } else {
-        var filesLegacy=getDocFiles(r, docKey).slice();
-        filesLegacy.push({url:url, name:file.name});
-        update[docKey]=filesLegacy;
-        update[docKey+'_name']=null; // ancien format devenu obsolète
-        // Auto-cocher la case de confirmation si on uploade le permis ou l'assurance
-        if(docKey===('doc_'+slugify('Permis Chauffeur'))) update.permis_verifie=true;
-        if(docKey===('doc_'+slugify('Assurance'))) update.assurance_verifiee=true;
-        if(docKey===('doc_'+slugify('Contrat de Prêt'))) update.contrat_verifie=true;
-      }
+      var filesLegacy=getDocFiles(r, docKey).slice();
+      filesLegacy.push({url:url, name:file.name});
+      update[docKey]=filesLegacy;
+      update[docKey+'_name']=null;
+      if(docKey===('doc_'+slugify('Permis Chauffeur'))) update.permis_verifie=true;
+      if(docKey===('doc_'+slugify('Assurance'))) update.assurance_verifiee=true;
+      if(docKey===('doc_'+slugify('Contrat de Prêt'))) update.contrat_verifie=true;
       return sb.from('reservations').update(update).eq('id',resaId);
     }).then(function(res){
       if(res.error) throw res.error;
@@ -3271,32 +3320,8 @@ function deleteResaDoc(resaId, docKey, index) {
 
 function doDeleteResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
+  if(isCourtoisieResa(r)) { showAlert('Documents sur la fiche véhicule uniquement.', '📄'); return; }
   var files, update={};
-  if(isCourtoisieResa(r)) {
-    var extra=getDocsExtra(r);
-    files=(Array.isArray(extra[docKey])?extra[docKey]:(extra[docKey]?[{url:extra[docKey],name:'document'}]:[])).slice();
-    var fileToDeleteC=files[index];
-    files.splice(index,1);
-    if(files.length) extra[docKey]=files; else delete extra[docKey];
-    update.docs_extra=extra;
-    showLoader('Suppression...');
-    var storagePromiseC=Promise.resolve();
-    if(fileToDeleteC && fileToDeleteC.url) {
-      var pathC=storagePathFromUrl(fileToDeleteC.url);
-      if(pathC) storagePromiseC=sb.storage.from('daf-documents').remove([pathC]).catch(function(e){console.error('Storage remove error:',e);});
-    }
-    storagePromiseC.then(function(){
-      return sb.from('reservations').update(update).eq('id',resaId);
-    }).then(function(res){
-      if(res.error) throw res.error;
-      return loadReservations();
-    }).then(function(){
-      hideLoader();
-      openResaDetail(resaId);
-      showToast('Fichier supprimé');
-    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
-    return;
-  }
   files=getDocFiles(r, docKey).slice();
   var fileToDelete=files[index];
   files.splice(index,1);
@@ -3322,13 +3347,8 @@ function doDeleteResaDoc(resaId, docKey, index) {
 
 function downloadResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
-  var files;
-  if(isCourtoisieResa(r)) {
-    var extra=getDocsExtra(r)[docKey];
-    files=Array.isArray(extra)?extra:(extra?[{url:extra,name:'document'}]:[]);
-  } else {
-    files=getDocFiles(r, docKey);
-  }
+  if(isCourtoisieResa(r)) return;
+  var files=getDocFiles(r, docKey);
   var file=files[index]; if(!file) return;
   var a=document.createElement('a');
   a.href=file.url;
@@ -3906,27 +3926,27 @@ function addResaToZip(zip, r, folderPrefix, scope) {
     resaDocsForScope=[];
   }
   for(var k=0;k<resaDocsForScope.length;k++) {
-    var docKey='doc_'+slugify(resaDocsForScope[k]);
-    var docFilesZip=getResaDocFiles(r, resaDocsForScope[k]);
-    for(var dfi=0;dfi<docFilesZip.length;dfi++) {
-      (function(url, name){
+    var docLabelZip=resaDocsForScope[k];
+    var docFilesZip=isCourtoisieResa(r)&&veh?getVehDocFiles(veh, docLabelZip):getResaDocFiles(r, docLabelZip);
+  for(var dfi=0;dfi<docFilesZip.length;dfi++) {
+      (function(url, name, folder){
         promises.push(fetch(url).then(function(resp){return resp.blob();}).then(function(blob){
-          zip.file(prefix+'documents/'+name, blob);
+          zip.file(prefix+folder+name, blob);
         }).catch(function(){}));
-      })(docFilesZip[dfi].url, (dfi+1)+'_'+(docFilesZip[dfi].name||resaDocsForScope[k]+'.pdf'));
+      })(docFilesZip[dfi].url, (dfi+1)+'_'+(docFilesZip[dfi].name||docLabelZip+'.pdf'), isCourtoisieResa(r)?'documents_vehicule/':'documents/');
     }
   }
 
-  if(veh && (scope==='all'||scope==='depart')) {
-    for(var vk=0;vk<VEH_DOCS.length;vk++) {
-      var vkey='doc_'+slugify(VEH_DOCS[vk]);
-      var vehDocFilesZip=getDocFiles(veh, vkey);
+  if(veh && (scope==='all'||scope==='depart') && !isCourtoisieResa(r)) {
+    var vehDocLabels=getVehDocsForVehicle(veh);
+    for(var vk=0;vk<vehDocLabels.length;vk++) {
+      var vehDocFilesZip=getVehDocFiles(veh, vehDocLabels[vk]);
       for(var vfi=0;vfi<vehDocFilesZip.length;vfi++) {
         (function(url, name){
           promises.push(fetch(url).then(function(resp){return resp.blob();}).then(function(blob){
             zip.file(prefix+'documents_vehicule/'+name, blob);
           }).catch(function(){}));
-        })(vehDocFilesZip[vfi].url, (vfi+1)+'_'+(vehDocFilesZip[vfi].name||VEH_DOCS[vk]+'.pdf'));
+        })(vehDocFilesZip[vfi].url, (vfi+1)+'_'+(vehDocFilesZip[vfi].name||vehDocLabels[vk]+'.pdf'));
       }
     }
   }
@@ -4740,23 +4760,16 @@ function mergeVehicleDocAnnexes(mainDoc, veh, r, annexType) {
   var toFetch=[];
   if(annexType==='depart') {
     if(veh) {
-      var vehAnnexDocs=[
-        {label:'Carte Grise', source:veh, key:'doc_carte_grise'},
-        {label:'Certificat Homologation', source:veh, key:'doc_certificat_homologation'},
-        {label:'Agrément ADR', source:veh, key:'doc_agr_ment_adr'}
-      ];
-      vehAnnexDocs.forEach(function(a){
-        var files=getDocFiles(a.source, a.key);
-        files.forEach(function(f){ toFetch.push({label:a.label, url:f.url, name:f.name}); });
+      var vehAnnexLabels=getVehDocsForVehicle(veh);
+      vehAnnexLabels.forEach(function(label){
+        getVehDocFiles(veh, label).forEach(function(f){
+          toFetch.push({label:label, url:f.url, name:f.name});
+        });
       });
     }
     if(r) {
       if(isCourtoisieResa(r)) {
-        getRequiredDepartDocs(r).forEach(function(label){
-          getResaDocFiles(r, label).forEach(function(f){
-            toFetch.push({label:label, url:f.url, name:f.name});
-          });
-        });
+        // Documents déjà attachés via la fiche véhicule ci-dessus
       } else {
         var resaAnnexDocs=[
           {label:'Contrat de Prêt', source:r, key:'doc_contrat_de_pr_t'},
@@ -5013,6 +5026,7 @@ function renderDocsList() {
     if(APP.docsFilter==='all'||APP.docsFilter==='contrat'||APP.docsFilter==='etat') {
       var docsListForResa=getResaDocsForResa(r);
       for(var k=0;k<docsListForResa.length;k++) {
+        if(isCourtoisieResa(r)) continue;
         var docKey='doc_'+slugify(docsListForResa[k]);
         var docFilesList=getResaDocFiles(r, docsListForResa[k]);
         if(docFilesList.length===0) continue;
@@ -5047,21 +5061,22 @@ function renderDocsList() {
   }
 
   // Docs véhicules permanents
-  if(APP.docsFilter==='all'||APP.docsFilter==='etat') {
+  if(APP.docsFilter==='all'||APP.docsFilter==='contrat'||APP.docsFilter==='etat') {
     for(var vi=0;vi<APP.vehicles.length;vi++) {
       var v=APP.vehicles[vi];
-      for(var k=0;k<VEH_DOCS.length;k++) {
-        var vkey='doc_'+slugify(VEH_DOCS[k]);
-        var vehDocFilesList=getDocFiles(v, vkey);
+      var vehLabels=getVehDocsForVehicle(v);
+      for(var k=0;k<vehLabels.length;k++) {
+        var vehLabel=vehLabels[k];
+        var vehDocFilesList=getVehDocFiles(v, vehLabel);
         if(vehDocFilesList.length===0) continue;
-        var label3=VEH_DOCS[k]+' · '+v.immat;
+        var label3=vehLabel+' · '+v.immat;
         if(search && !label3.toLowerCase().includes(search)) continue;
         for(var vdi=0;vdi<vehDocFilesList.length;vdi++) {
           html+='<div class="doc-row">'+
             '<div class="doc-row-left" style="flex:1;flex-direction:column;align-items:flex-start;gap:2px">'+
-            '<span style="font-size:12px;font-weight:700">'+VEH_DOCS[k]+(vehDocFilesList.length>1?' ('+(vdi+1)+'/'+vehDocFilesList.length+')':'')+'</span>'+
-            '<span style="font-size:10px;color:var(--gray)">'+esc(v.immat)+' (permanent)</span></div>'+
-            '<button class="btn btn-primary btn-xs" onclick="downloadVehicleDoc(\''+v.id+'\',\''+vkey+'\','+vdi+')">↓ Télécharger</button></div>';
+            '<span style="font-size:12px;font-weight:700">'+esc(vehLabel)+(vehDocFilesList.length>1?' ('+(vdi+1)+'/'+vehDocFilesList.length+')':'')+'</span>'+
+            '<span style="font-size:10px;color:var(--gray)">'+esc(v.immat)+' (fiche véhicule)</span></div>'+
+            '<button class="btn btn-primary btn-xs" onclick="downloadVehicleDoc(\''+v.id+'\','+JSON.stringify(vehLabel)+','+vdi+')">↓ Télécharger</button></div>';
         }
       }
     }
@@ -6344,9 +6359,11 @@ function toggleVehicleGroup(groupKey) {
 function buildVehicleCardHtml(v, today) {
   var resaCount=APP.reservations.filter(function(r){return r.vehicle_id===v.id;}).length;
   var docsHtml='';
-  for(var k=0;k<VEH_DOCS.length;k++) {
-    var vkey='doc_'+slugify(VEH_DOCS[k]);
-    docsHtml+='<span class="doc-chip '+(getDocFiles(v,vkey).length>0?'ok':'missing')+'">'+VEH_DOCS[k]+'</span>';
+  var docLabelsCard=getVehDocsForVehicle(v);
+  for(var k=0;k<docLabelsCard.length;k++) {
+    var lbl=docLabelsCard[k];
+    var hasVehDoc=getVehDocFiles(v, lbl).length>0;
+    docsHtml+='<span class="doc-chip '+(hasVehDoc?'ok':'missing')+'">'+esc(lbl)+'</span>';
   }
 
   var kmDisplay=(v.kilometrage_actuel!=null)?v.kilometrage_actuel.toLocaleString('fr-FR')+' km':'-';
@@ -6366,8 +6383,8 @@ function buildVehicleCardHtml(v, today) {
       '<div style="font-size:12px;font-weight:700;margin-bottom:6px;color:'+(hasEcheanceDue(v)?'#991B1B':'var(--dark)')+'">Échéances'+(hasEcheanceDue(v)?' ⚠':'')+'</div>'+
       '<div class="form-group" style="margin-bottom:6px"><label class="form-label">Contrôle technique *</label>'+
       '<input type="date" class="form-input" value="'+(v.date_controle_technique||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_controle_technique\',this.value)"></div>'+
-      '<div class="form-group" style="margin-bottom:6px"><label class="form-label">Chronotachygraphe *</label>'+
-      '<input type="date" class="form-input" value="'+(v.date_chronotachygraphe||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_chronotachygraphe\',this.value)"></div>'+
+      (vehicleNeedsChrono(v)?'<div class="form-group" style="margin-bottom:6px"><label class="form-label">Chronotachygraphe *</label>'+
+      '<input type="date" class="form-input" value="'+(v.date_chronotachygraphe||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_chronotachygraphe\',this.value)"></div>':'')+
       '<div class="form-group" style="margin-bottom:6px"><label class="form-label">Révision (date)</label>'+
       '<input type="date" class="form-input" value="'+(v.date_revision||'')+'" onchange="saveVehicleDateField(\''+v.id+'\',\'date_revision\',this.value)"></div>'+
       '<div class="form-group" style="margin-bottom:0"><label class="form-label">Révision (km)</label>'+
@@ -6555,12 +6572,16 @@ function syncVehicleEcheancesVisibility() {
   var groupe=document.getElementById('vehGroupe').value;
   var show=vehicleNeedsRegulatoryDates(groupe);
   block.style.display=show?'block':'none';
+  var chronoWrap=document.getElementById('vehChronoWrap');
+  if(chronoWrap) chronoWrap.style.display=vehicleNeedsChrono(groupe)?'block':'none';
   if(!show) {
     document.getElementById('vehCT').value='';
     document.getElementById('vehChrono').value='';
     document.getElementById('vehRevision').value='';
     var kmEl=document.getElementById('vehRevisionKm');
     if(kmEl) kmEl.value='';
+  } else if(!vehicleNeedsChrono(groupe)) {
+    document.getElementById('vehChrono').value='';
   }
 }
 
@@ -6632,6 +6653,7 @@ function saveVehicleDateField(vehicleId, field, value) {
     render();
     return;
   }
+  if(field==='date_chronotachygraphe' && !vehicleNeedsChrono(veh)) return;
 
   var data={};
   data[field]=value||null;
@@ -6713,9 +6735,10 @@ function saveVehicle() {
   var revVal=document.getElementById('vehRevision').value||'';
   var revKmRaw=document.getElementById('vehRevisionKm').value;
   var revKm=parseInt(revKmRaw,10);
+  var needsChrono=vehicleNeedsChrono(groupe);
   if(needsDates) {
     if(!ctVal) { showAlert('La date de contrôle technique est obligatoire.'); return; }
-    if(!chronoVal) { showAlert('La date chronotachygraphe est obligatoire.'); return; }
+    if(needsChrono && !chronoVal) { showAlert('La date chronotachygraphe est obligatoire.'); return; }
     if(!revVal && (revKmRaw===''||revKmRaw==null||isNaN(revKm))) {
       showAlert('Indiquez une date de révision et/ou un kilométrage de révision.');
       return;
@@ -6729,7 +6752,7 @@ function saveVehicle() {
     note_commerciale:noteCommerciale,
     kilometrage_actuel:kmActuel,
     date_controle_technique:needsDates?(ctVal||null):null,
-    date_chronotachygraphe:needsDates?(chronoVal||null):null,
+    date_chronotachygraphe:(needsDates&&needsChrono)?(chronoVal||null):null,
     date_revision:needsDates?(revVal||null):null,
     revision_km:needsDates?((revKmRaw===''||revKmRaw==null||isNaN(revKm))?null:revKm):null,
     atelier_debut:atelierDebut?atelierDebut+'T00:00:00':null,
@@ -6759,12 +6782,14 @@ function saveVehicle() {
     return promise;
   }).then(function(res){
     if(res.error) throw res.error;
-    return loadVehicles();
-  }).then(function(){
+    var createdId=(!editId && res.data && res.data[0])?res.data[0].id:null;
+  return loadVehicles().then(function(){ return createdId; });
+  }).then(function(createdId){
     hideLoader();
     closeModal('modalVehicle');
     render();
     showToast(editId?'Véhicule modifié':'Véhicule ajouté');
+    if(createdId && isCourtoisieVehicle(groupe)) openVehicleDocs(createdId);
   }).catch(function(e){hideLoader();showToast('Erreur: '+(e.message||JSON.stringify(e)));console.error('saveVehicle error:',e);});
 }
 
@@ -7028,23 +7053,25 @@ function openVehicleDocs(vehicleId) {
   var v=getVehicle(vehicleId); if(!v) return;
   document.getElementById('modalVehicleDocsTitle').textContent='Documents · '+v.immat;
   var html='';
-  for(var k=0;k<VEH_DOCS.length;k++) {
-    var vkey='doc_'+slugify(VEH_DOCS[k]);
-    var docFiles=getDocFiles(v, vkey);
+  var docLabels=getVehDocsForVehicle(v);
+  for(var k=0;k<docLabels.length;k++) {
+    var label=docLabels[k];
+    var vkey='doc_'+slugify(label);
+    var docFiles=getVehDocFiles(v, label);
     var hasDoc=docFiles.length>0;
     html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">'+
       '<div style="display:flex;align-items:center;justify-content:space-between;width:100%">'+
-      '<div class="doc-row-left"><span style="font-size:15px">'+(hasDoc?'✅':'⬜')+'</span>'+VEH_DOCS[k]+(docFiles.length>1?' ('+docFiles.length+')':'')+'</div>'+
+      '<div class="doc-row-left"><span style="font-size:15px">'+(hasDoc?'✅':'⬜')+'</span>'+esc(label)+(docFiles.length>1?' ('+docFiles.length+')':'')+'</div>'+
       '<div class="doc-row-actions">'+
       '<label class="btn btn-primary btn-xs" for="upVehDoc_'+vkey+'_'+vehicleId+'">+ Fichier</label>'+
-      '<input type="file" id="upVehDoc_'+vkey+'_'+vehicleId+'" accept=".pdf,image/*" onchange="uploadVehicleDoc(\''+vehicleId+'\',\''+vkey+'\',this)">'+
+      '<input type="file" id="upVehDoc_'+vkey+'_'+vehicleId+'" accept=".pdf,image/*" onchange="uploadVehicleDoc(\''+vehicleId+'\','+JSON.stringify(label)+',this)">'+
       '</div></div>';
     for(var fi=0;fi<docFiles.length;fi++) {
       html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 4px 22px;font-size:12px;color:var(--gray)">'+
         '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(docFiles[fi].name||'document')+'</span>'+
         '<div style="display:flex;gap:6px;flex-shrink:0">'+
-        '<button class="btn btn-light btn-xs" onclick="downloadVehicleDoc(\''+vehicleId+'\',\''+vkey+'\','+fi+')">↓</button>'+
-        (APP.isAdmin?'<button class="btn btn-danger btn-xs" onclick="deleteVehicleDoc(\''+vehicleId+'\',\''+vkey+'\','+fi+')">✕</button>':'')+
+        '<button class="btn btn-light btn-xs" onclick="downloadVehicleDoc(\''+vehicleId+'\','+JSON.stringify(label)+','+fi+')">↓</button>'+
+        (APP.isAdmin?'<button class="btn btn-danger btn-xs" onclick="deleteVehicleDoc(\''+vehicleId+'\','+JSON.stringify(label)+','+fi+')">✕</button>':'')+
         '</div></div>';
     }
     html+='</div>';
@@ -7082,9 +7109,10 @@ function openVehicleHistory(vehicleId) {
   openModal('modalVehicleHistory');
 }
 
-function uploadVehicleDoc(vehicleId, vkey, input) {
+function uploadVehicleDoc(vehicleId, label, input) {
   var file=input.files[0]; if(!file) return;
   var v=getVehicle(vehicleId); if(!v) return;
+  var vkey='doc_'+slugify(label);
   showLoader('Upload...');
   var reader=new FileReader();
   reader.onload=function(e){
@@ -7093,9 +7121,19 @@ function uploadVehicleDoc(vehicleId, vkey, input) {
     uploadToStorage('daf-documents', path, base64).then(function(res){
       if(res.error) throw res.error;
       var url=getPublicUrl('daf-documents', path);
-      var files=getDocFiles(v, vkey).slice();
-      files.push({url:url, name:file.name});
-      var update={}; update[vkey]=files; update[vkey+'_name']=null;
+      var update={};
+      if(isLegacyVehDocColumn(label)) {
+        var files=getDocFiles(v, vkey).slice();
+        files.push({url:url, name:file.name});
+        update[vkey]=files;
+        update[vkey+'_name']=null;
+      } else {
+        var extra=getVehDocsExtra(v);
+        var filesExtra=(Array.isArray(extra[vkey])?extra[vkey]:(extra[vkey]?[{url:extra[vkey],name:'document'}]:[])).slice();
+        filesExtra.push({url:url, name:file.name});
+        extra[vkey]=filesExtra;
+        update.veh_docs_extra=extra;
+      }
       return sb.from('vehicles').update(update).eq('id',vehicleId);
     }).then(function(res){
       if(res.error) throw res.error;
@@ -7110,18 +7148,26 @@ function uploadVehicleDoc(vehicleId, vkey, input) {
   reader.readAsDataURL(file);
 }
 
-function deleteVehicleDoc(vehicleId, vkey, index) {
+function deleteVehicleDoc(vehicleId, label, index) {
   requireAdminPin(function(){
-    confirmDelete('Supprimer ce fichier ?', function(){ doDeleteVehicleDoc(vehicleId, vkey, index); });
+    confirmDelete('Supprimer ce fichier ?', function(){ doDeleteVehicleDoc(vehicleId, label, index); });
   });
 }
 
-function doDeleteVehicleDoc(vehicleId, vkey, index) {
+function doDeleteVehicleDoc(vehicleId, label, index) {
   var v=getVehicle(vehicleId); if(!v) return;
-  var files=getDocFiles(v, vkey).slice();
+  var vkey='doc_'+slugify(label);
+  var files=getVehDocFiles(v, label).slice();
   var fileToDelete=files[index];
   files.splice(index,1);
-  var update={}; update[vkey]=files;
+  var update={};
+  if(isLegacyVehDocColumn(label)) {
+    update[vkey]=files;
+  } else {
+    var extra=getVehDocsExtra(v);
+    if(files.length) extra[vkey]=files; else delete extra[vkey];
+    update.veh_docs_extra=extra;
+  }
   showLoader('Suppression...');
   var storagePromise=Promise.resolve();
   if(fileToDelete && fileToDelete.url) {
@@ -7141,9 +7187,9 @@ function doDeleteVehicleDoc(vehicleId, vkey, index) {
   }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
 }
 
-function downloadVehicleDoc(vehicleId, vkey, index) {
+function downloadVehicleDoc(vehicleId, label, index) {
   var v=getVehicle(vehicleId); if(!v) return;
-  var files=getDocFiles(v, vkey);
+  var files=getVehDocFiles(v, label);
   var file=files[index]; if(!file) return;
   var a=document.createElement('a');
   a.href=file.url; a.download=file.name||'document.pdf'; a.target='_blank';
@@ -7169,7 +7215,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.44').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.45').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
