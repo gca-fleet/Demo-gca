@@ -975,7 +975,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.43 · 30/11/2026';
+var APP_VERSION = 'v2.44 · 03/12/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1153,6 +1153,16 @@ function persistSetting(key, value) {
 }
 
 var RESA_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur', 'Rapport Conso'];
+var RESA_DOCS_COURTOISIE = [
+  'Contrat de prêt',
+  'Permis',
+  'Assurance',
+  'Carte grise',
+  'Constat à l\'amiable',
+  'Dispositif crevaison',
+  'Gilet jaune',
+  'Triangle'
+];
 var VEH_DOCS = ['Carte Grise', 'Certificat Homologation', 'Agrément ADR'];
 var DEFAULT_VEHICLE_GROUP = 'Tracteurs de démonstration';
 var VEHICLE_GROUPS = [
@@ -1206,6 +1216,63 @@ function getVehicleGroup(v) {
 
 function vehicleNeedsAdBlue(v) {
   return getVehicleGroup(v)!=='Voitures de courtoisie';
+}
+
+function isCourtoisieResa(r) {
+  var veh=r && getVehicle(r.vehicle_id);
+  return getVehicleGroup(veh)==='Voitures de courtoisie';
+}
+
+function parseJsonObject(val) {
+  if(!val) return {};
+  if(typeof val==='string') {
+    try { val=JSON.parse(val); } catch(e) { return {}; }
+  }
+  if(!val || typeof val!=='object' || Array.isArray(val)) return {};
+  return val;
+}
+
+function getDocsVerifies(r) {
+  return parseJsonObject(r && r.docs_verifies);
+}
+
+function getDocsExtra(r) {
+  return parseJsonObject(r && r.docs_extra);
+}
+
+function getResaDocsForResa(r) {
+  return isCourtoisieResa(r) ? RESA_DOCS_COURTOISIE.slice() : RESA_DOCS.slice();
+}
+
+function getRequiredDepartDocs(r) {
+  if(isCourtoisieResa(r)) return RESA_DOCS_COURTOISIE.slice();
+  return ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur'];
+}
+
+function getLegacyDocVerifyField(label) {
+  if(label==='Permis Chauffeur') return 'permis_verifie';
+  if(label==='Assurance') return 'assurance_verifiee';
+  if(label==='Contrat de Prêt') return 'contrat_verifie';
+  return null;
+}
+
+function getResaDocFiles(r, label) {
+  var docKey='doc_'+slugify(label);
+  if(isCourtoisieResa(r)) {
+    var files=getDocsExtra(r)[docKey];
+    if(!files) return [];
+    if(Array.isArray(files)) return files;
+    return [{url:files, name:'document'}];
+  }
+  return getDocFiles(r, docKey);
+}
+
+function isResaDocSatisfied(r, label) {
+  if(getResaDocFiles(r, label).length>0) return true;
+  var docKey='doc_'+slugify(label);
+  if(isCourtoisieResa(r)) return !!getDocsVerifies(r)[docKey];
+  var field=getLegacyDocVerifyField(label);
+  return field ? !!r[field] : false;
 }
 
 function vehicleNeedsRegulatoryDates(vOrGroup) {
@@ -2467,9 +2534,9 @@ function buildResaCard(r) {
       '<div class="archive-confirm-badge"><img src="'+ARCHIVE_CONFIRM_LOGO+'" alt="">Confirmation archivage — détail sur Drive</div></div>';
   }
   var docsHtml='';
-  for(var k=0;k<RESA_DOCS.length;k++) {
-    var key='doc_'+slugify(RESA_DOCS[k]);
-    docsHtml+='<span class="doc-chip '+(getDocFiles(r,key).length>0?'ok':'missing')+'">'+RESA_DOCS[k].split(' ')[0]+'</span>';
+  var chipDocs=getResaDocsForResa(r);
+  for(var k=0;k<chipDocs.length;k++) {
+    docsHtml+='<span class="doc-chip '+(isResaDocSatisfied(r,chipDocs[k])?'ok':'missing')+'">'+chipDocs[k].split(' ')[0]+'</span>';
   }
   var pd=(r.photos_depart||[]).length, pr=(r.photos_retour||[]).length, pdg=(r.photos_degradation||[]).length;
   docsHtml+='<span class="doc-chip '+(pd>0?'ok':'missing')+'">📷D('+pd+')</span>';
@@ -2842,21 +2909,25 @@ function openResaDetail(id) {
 
   // Documents
   html+='<div class="divider"></div><div class="section-title">Documents</div>';
-  for(var k=0;k<RESA_DOCS.length;k++) {
-    var docKey='doc_'+slugify(RESA_DOCS[k]);
-    var docFiles=getDocFiles(r, docKey);
+  var resaDocsList=getResaDocsForResa(r);
+  var isCourtoisie=isCourtoisieResa(r);
+  for(var k=0;k<resaDocsList.length;k++) {
+    var docLabel=resaDocsList[k];
+    var docKey='doc_'+slugify(docLabel);
+    var docFiles=getResaDocFiles(r, docLabel);
     var hasDoc=docFiles.length>0;
-    var isPermis=(RESA_DOCS[k]==='Permis Chauffeur');
-    var isAssurance=(RESA_DOCS[k]==='Assurance');
-    var isContrat=(RESA_DOCS[k]==='Contrat de Prêt');
+    var isPermis=(!isCourtoisie && docLabel==='Permis Chauffeur');
+    var isAssurance=(!isCourtoisie && docLabel==='Assurance');
+    var isContrat=(!isCourtoisie && docLabel==='Contrat de Prêt');
     var checkKey=isPermis?'permis_verifie':(isAssurance?'assurance_verifiee':(isContrat?'contrat_verifie':null));
-    var checkConfirmed=checkKey?!!r[checkKey]:false;
+    var checkConfirmed=isCourtoisie ? !!getDocsVerifies(r)[docKey] : (checkKey?!!r[checkKey]:false);
+    var hasCheckbox=isCourtoisie || !!checkKey;
     var confirmed=hasDoc||checkConfirmed;
-    var displayLabel=isPermis?'Permis de conduire (chauffeur)':(isAssurance?'Mémo assurance':(isContrat?'Contrat de prêt':RESA_DOCS[k]));
+    var displayLabel=isPermis?'Permis de conduire (chauffeur)':(isAssurance?'Mémo assurance':(isContrat?'Contrat de prêt':docLabel));
 
     html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
     html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%">';
-    html+='<div class="doc-row-left"><span style="font-size:15px">'+(confirmed?'✅':'⬜')+'</span>'+displayLabel+(docFiles.length>1?' ('+docFiles.length+')':'')+'</div>';
+    html+='<div class="doc-row-left"><span style="font-size:15px">'+(confirmed?'✅':'⬜')+'</span>'+esc(displayLabel)+(docFiles.length>1?' ('+docFiles.length+')':'')+'</div>';
     html+='<div class="doc-row-actions">';
     html+='<label class="btn btn-primary btn-xs" for="upDoc_'+docKey+'_'+id+'">+ Fichier</label>';
     html+='<input type="file" id="upDoc_'+docKey+'_'+id+'" accept=".pdf,.doc,.docx,image/*" onchange="uploadResaDoc(\''+id+'\',\''+docKey+'\',this)">';
@@ -2869,12 +2940,15 @@ function openResaDetail(id) {
       if(APP.isAdmin) html+='<button class="btn btn-danger btn-xs" onclick="deleteResaDoc(\''+id+'\',\''+docKey+'\','+fi+')">✕</button>';
       html+='</div></div>';
     }
-    if(checkKey) {
-      var cbId=(isPermis?'permisCheck_':(isAssurance?'assuranceCheck_':'contratCheck_'))+id;
+    if(hasCheckbox) {
+      var cbId=isCourtoisie ? ('docCheck_'+docKey+'_'+id) : ((isPermis?'permisCheck_':(isAssurance?'assuranceCheck_':'contratCheck_'))+id);
       var cbColor=checkConfirmed?'color:#065F46':'color:var(--gray)';
       var cbDisabled=canEditDocChecks(r)?'':'disabled';
+      var cbOnChange=isCourtoisie
+        ? ('saveResaDocVerify(\''+id+'\',\''+docKey+'\');updateCheckLabel(this)')
+        : ('saveDriverInfo(\''+id+'\');updateCheckLabel(this)');
       html+='<label id="lbl_'+cbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+cbColor+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
-      html+='<input type="checkbox" id="'+cbId+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
+      html+='<input type="checkbox" id="'+cbId+'" '+(checkConfirmed?'checked':'')+' '+cbDisabled+' onchange="'+cbOnChange+'" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
       html+='Je confirme être en possession de ce document (sans le téléverser)</label>';
     }
     html+='</div>';
@@ -3157,15 +3231,26 @@ function uploadResaDoc(resaId, docKey, input) {
     uploadToStorage('daf-documents', path, base64).then(function(res){
       if(res.error) throw res.error;
       var url=getPublicUrl('daf-documents', path);
-      var files=getDocFiles(r, docKey).slice();
-      files.push({url:url, name:file.name});
       var update={};
-      update[docKey]=files;
-      update[docKey+'_name']=null; // ancien format devenu obsolète
-      // Auto-cocher la case de confirmation si on uploade le permis ou l'assurance
-      if(docKey===('doc_'+slugify('Permis Chauffeur'))) update.permis_verifie=true;
-      if(docKey===('doc_'+slugify('Assurance'))) update.assurance_verifiee=true;
-      if(docKey===('doc_'+slugify('Contrat de Prêt'))) update.contrat_verifie=true;
+      if(isCourtoisieResa(r)) {
+        var extra=getDocsExtra(r);
+        var files=(Array.isArray(extra[docKey])?extra[docKey]:(extra[docKey]?[{url:extra[docKey],name:'document'}]:[])).slice();
+        files.push({url:url, name:file.name});
+        extra[docKey]=files;
+        var verifies=getDocsVerifies(r);
+        verifies[docKey]=true;
+        update.docs_extra=extra;
+        update.docs_verifies=verifies;
+      } else {
+        var filesLegacy=getDocFiles(r, docKey).slice();
+        filesLegacy.push({url:url, name:file.name});
+        update[docKey]=filesLegacy;
+        update[docKey+'_name']=null; // ancien format devenu obsolète
+        // Auto-cocher la case de confirmation si on uploade le permis ou l'assurance
+        if(docKey===('doc_'+slugify('Permis Chauffeur'))) update.permis_verifie=true;
+        if(docKey===('doc_'+slugify('Assurance'))) update.assurance_verifiee=true;
+        if(docKey===('doc_'+slugify('Contrat de Prêt'))) update.contrat_verifie=true;
+      }
       return sb.from('reservations').update(update).eq('id',resaId);
     }).then(function(res){
       if(res.error) throw res.error;
@@ -3186,10 +3271,35 @@ function deleteResaDoc(resaId, docKey, index) {
 
 function doDeleteResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
-  var files=getDocFiles(r, docKey).slice();
+  var files, update={};
+  if(isCourtoisieResa(r)) {
+    var extra=getDocsExtra(r);
+    files=(Array.isArray(extra[docKey])?extra[docKey]:(extra[docKey]?[{url:extra[docKey],name:'document'}]:[])).slice();
+    var fileToDeleteC=files[index];
+    files.splice(index,1);
+    if(files.length) extra[docKey]=files; else delete extra[docKey];
+    update.docs_extra=extra;
+    showLoader('Suppression...');
+    var storagePromiseC=Promise.resolve();
+    if(fileToDeleteC && fileToDeleteC.url) {
+      var pathC=storagePathFromUrl(fileToDeleteC.url);
+      if(pathC) storagePromiseC=sb.storage.from('daf-documents').remove([pathC]).catch(function(e){console.error('Storage remove error:',e);});
+    }
+    storagePromiseC.then(function(){
+      return sb.from('reservations').update(update).eq('id',resaId);
+    }).then(function(res){
+      if(res.error) throw res.error;
+      return loadReservations();
+    }).then(function(){
+      hideLoader();
+      openResaDetail(resaId);
+      showToast('Fichier supprimé');
+    }).catch(function(e){hideLoader();showToast('Erreur');console.error(e);});
+    return;
+  }
+  files=getDocFiles(r, docKey).slice();
   var fileToDelete=files[index];
   files.splice(index,1);
-  var update={};
   update[docKey]=files;
   showLoader('Suppression...');
   // Supprimer le fichier physique du storage
@@ -3212,7 +3322,13 @@ function doDeleteResaDoc(resaId, docKey, index) {
 
 function downloadResaDoc(resaId, docKey, index) {
   var r=getResa(resaId); if(!r) return;
-  var files=getDocFiles(r, docKey);
+  var files;
+  if(isCourtoisieResa(r)) {
+    var extra=getDocsExtra(r)[docKey];
+    files=Array.isArray(extra)?extra:(extra?[{url:extra,name:'document'}]:[]);
+  } else {
+    files=getDocFiles(r, docKey);
+  }
   var file=files[index]; if(!file) return;
   var a=document.createElement('a');
   a.href=file.url;
@@ -3484,15 +3600,13 @@ function openSignaturePad(resaId, type, who) {
     return;
   }
 
-  // Pour le départ : Contrat, Permis et Assurance doivent être téléversés OU cochés
+  // Pour le départ : documents requis téléversés OU cochés (3 tracteurs / 8 courtoisie)
   if(type==='depart') {
     var docsManquants=[];
-    var hasContrat=!!r.contrat_verifie || getDocFiles(r,'doc_'+slugify('Contrat de Prêt')).length>0;
-    var hasPermis=!!r.permis_verifie || getDocFiles(r,'doc_'+slugify('Permis Chauffeur')).length>0;
-    var hasAssurance=!!r.assurance_verifiee || getDocFiles(r,'doc_'+slugify('Assurance')).length>0;
-    if(!hasContrat) docsManquants.push('Contrat de prêt');
-    if(!hasPermis) docsManquants.push('Permis de conduire');
-    if(!hasAssurance) docsManquants.push('Mémo assurance');
+    var requiredDocs=getRequiredDepartDocs(r);
+    for(var di=0;di<requiredDocs.length;di++) {
+      if(!isResaDocSatisfied(r, requiredDocs[di])) docsManquants.push(requiredDocs[di]);
+    }
     if(docsManquants.length>0) {
       showAlert('Documents requis avant de signer : '+docsManquants.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.', '📋');
       return;
@@ -3587,17 +3701,38 @@ function updateCheckLabel(checkbox) {
   if(lbl) lbl.style.color=checkbox.checked?'#065F46':'var(--gray)';
 }
 
+function saveResaDocVerify(resaId, docKey) {
+  var r=getResa(resaId); if(!r) return;
+  if(!assertCanEditDepart(r)) { openResaDetail(resaId); return; }
+  var cb=document.getElementById('docCheck_'+docKey+'_'+resaId);
+  if(!cb) return;
+  var verifies=getDocsVerifies(r);
+  verifies[docKey]=!!cb.checked;
+  sb.from('reservations').update({docs_verifies:verifies}).eq('id',resaId).then(function(res){
+    if(res.error) throw res.error;
+    return loadReservations();
+  }).then(function(){
+    showToast('Confirmation document enregistrée');
+    openResaDetail(resaId);
+  }).catch(function(e){showToast('Erreur: '+(e.message||''));console.error(e);});
+}
+
 function saveDriverInfo(resaId) {
   var r=getResa(resaId); if(!r) return;
   if(!assertCanEditDepart(r)) return;
   var data={
     chauffeur_nom: document.getElementById('drvNom_'+resaId).value.trim(),
     chauffeur_prenom: document.getElementById('drvPrenom_'+resaId).value.trim(),
-    chauffeur_telephone: document.getElementById('drvTel_'+resaId).value.trim(),
-    permis_verifie: document.getElementById('permisCheck_'+resaId).checked,
-    assurance_verifiee: document.getElementById('assuranceCheck_'+resaId).checked,
-    contrat_verifie: document.getElementById('contratCheck_'+resaId).checked
+    chauffeur_telephone: document.getElementById('drvTel_'+resaId).value.trim()
   };
+  if(!isCourtoisieResa(r)) {
+    var pEl=document.getElementById('permisCheck_'+resaId);
+    var aEl=document.getElementById('assuranceCheck_'+resaId);
+    var cEl=document.getElementById('contratCheck_'+resaId);
+    if(pEl) data.permis_verifie=pEl.checked;
+    if(aEl) data.assurance_verifiee=aEl.checked;
+    if(cEl) data.contrat_verifie=cEl.checked;
+  }
   sb.from('reservations').update(data).eq('id',resaId).then(function(res){
     if(res.error) throw res.error;
     return loadReservations();
@@ -3748,18 +3883,31 @@ function addResaToZip(zip, r, folderPrefix, scope) {
     fiche+='Chauffeur (retour): '+((chRPrenom||'')+' '+(chRNom||'')).trim()+'\n';
     fiche+='Téléphone chauffeur (retour): '+(chRTel||'-')+'\n';
   }
-  fiche+='Permis vérifié: '+(r.permis_verifie?'Oui':'Non')+'\n';
-  fiche+='Assurance vérifiée: '+(r.assurance_verifiee?'Oui':'Non')+'\n';
-  fiche+='Contrat de prêt vérifié: '+(r.contrat_verifie?'Oui':'Non')+'\n';
+  if(isCourtoisieResa(r)) {
+    var verifiesZip=getDocsVerifies(r);
+    var courtoisieDocs=getResaDocsForResa(r);
+    for(var cvi=0;cvi<courtoisieDocs.length;cvi++) {
+      var cvKey='doc_'+slugify(courtoisieDocs[cvi]);
+      fiche+=courtoisieDocs[cvi]+' vérifié: '+(verifiesZip[cvKey]?'Oui':'Non')+'\n';
+    }
+  } else {
+    fiche+='Permis vérifié: '+(r.permis_verifie?'Oui':'Non')+'\n';
+    fiche+='Assurance vérifiée: '+(r.assurance_verifiee?'Oui':'Non')+'\n';
+    fiche+='Contrat de prêt vérifié: '+(r.contrat_verifie?'Oui':'Non')+'\n';
+  }
   fiche+='Note: '+(r.note||'-')+'\n';
   zip.file(prefix+'fiche_reservation.txt', fiche);
 
-  var resaDocsForScope=RESA_DOCS;
-  if(scope==='depart') resaDocsForScope=['Contrat de Prêt','Assurance','Permis Chauffeur'];
-  if(scope==='retour') resaDocsForScope=['Rapport Conso'];
+  var resaDocsForScope=getResaDocsForResa(r);
+  if(!isCourtoisieResa(r)) {
+    if(scope==='depart') resaDocsForScope=['Contrat de Prêt','Assurance','Permis Chauffeur'];
+    if(scope==='retour') resaDocsForScope=['Rapport Conso'];
+  } else if(scope==='retour') {
+    resaDocsForScope=[];
+  }
   for(var k=0;k<resaDocsForScope.length;k++) {
     var docKey='doc_'+slugify(resaDocsForScope[k]);
-    var docFilesZip=getDocFiles(r, docKey);
+    var docFilesZip=getResaDocFiles(r, resaDocsForScope[k]);
     for(var dfi=0;dfi<docFilesZip.length;dfi++) {
       (function(url, name){
         promises.push(fetch(url).then(function(resp){return resp.blob();}).then(function(blob){
@@ -3852,11 +4000,13 @@ function genPdfDepart(resaId) {
     return;
   }
   // Vérifications pré-signature uniquement si aucune signature encore
-  var hasPermis=!!r.permis_verifie || getDocFiles(r,'doc_'+slugify('Permis Chauffeur')).length>0;
-  var hasAssurance=!!r.assurance_verifiee || getDocFiles(r,'doc_'+slugify('Assurance')).length>0;
-  var hasContrat=!!r.contrat_verifie || getDocFiles(r,'doc_'+slugify('Contrat de Prêt')).length>0;
-  if(!hasPermis || !hasAssurance || !hasContrat) {
-    showAlert('Le Permis de conduire, le Mémo assurance et le Contrat de prêt doivent être téléversés ou cochés avant de générer le rapport de départ.', '📋');
+  var requiredPdfDocs=getRequiredDepartDocs(r);
+  var missingPdfDocs=[];
+  for(var pdi=0;pdi<requiredPdfDocs.length;pdi++) {
+    if(!isResaDocSatisfied(r, requiredPdfDocs[pdi])) missingPdfDocs.push(requiredPdfDocs[pdi]);
+  }
+  if(missingPdfDocs.length>0) {
+    showAlert('Documents requis avant de générer le rapport de départ : '+missingPdfDocs.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.', '📋');
     return;
   }
   showAlert('Les deux signatures (client et agent DAF Trucks) sont requises pour générer le rapport de départ.', '✍️');
@@ -4303,26 +4453,36 @@ function genPdfConfirmation(resaId, type, outputMode) {
   }
 
   // ===== DOCUMENTS REMIS =====
-  var DEPART_DOCS = [
-    {label:'Copie carte grise du véhicule', source:'vehicle', key:'doc_carte_grise'},
-    {label:"Certificat d'homologation", source:'vehicle', key:'doc_certificat_homologation'},
-    {label:'Agrément ADR (le cas échéant)', source:'vehicle', key:'doc_agr_ment_adr'},
-    {label:'Contrat de prêt du véhicule', source:'resa', key:'doc_'+slugify('Contrat de Prêt')},
-    {label:'Permis de conduire chauffeur', source:'resa', key:'doc_'+slugify('Permis Chauffeur')},
-    {label:'Mémo assurance', source:'resa', key:'doc_'+slugify('Assurance')}
-  ];
-  var RETOUR_DOCS = [{label:'Rapport de consommation', source:'resa', key:'doc_'+slugify('Rapport Conso')}];
+  var DEPART_DOCS;
+  if(isCourtoisieResa(r)) {
+    DEPART_DOCS=getRequiredDepartDocs(r).map(function(label){
+      return {label:label, source:'resa', key:'doc_'+slugify(label), resaLabel:label};
+    });
+  } else {
+    DEPART_DOCS = [
+      {label:'Copie carte grise du véhicule', source:'vehicle', key:'doc_carte_grise'},
+      {label:"Certificat d'homologation", source:'vehicle', key:'doc_certificat_homologation'},
+      {label:'Agrément ADR (le cas échéant)', source:'vehicle', key:'doc_agr_ment_adr'},
+      {label:'Contrat de prêt du véhicule', source:'resa', key:'doc_'+slugify('Contrat de Prêt'), resaLabel:'Contrat de Prêt'},
+      {label:'Permis de conduire chauffeur', source:'resa', key:'doc_'+slugify('Permis Chauffeur'), resaLabel:'Permis Chauffeur'},
+      {label:'Mémo assurance', source:'resa', key:'doc_'+slugify('Assurance'), resaLabel:'Assurance'}
+    ];
+  }
+  var RETOUR_DOCS = isCourtoisieResa(r) ? [] : [{label:'Rapport de consommation', source:'resa', key:'doc_'+slugify('Rapport Conso'), resaLabel:'Rapport Conso'}];
 
   var docList = type==='depart'?DEPART_DOCS:RETOUR_DOCS;
   var docLabel = type==='depart'?'DOCUMENTS À REMETTRE AU DÉPART':'RÉCAPITULATIF DOCUMENTS';
 
   // Calculer les états de chaque document
   var docStates=docList.map(function(item){
-    var present=item.source==='vehicle'?(veh&&getDocFiles(veh,item.key).length>0):getDocFiles(r,item.key).length>0;
-    // Pour permis et assurance : coché manuellement compte aussi
-    if(!present && item.key===('doc_'+slugify('Permis Chauffeur'))) present=!!r.permis_verifie;
-    if(!present && item.key===('doc_'+slugify('Assurance'))) present=!!r.assurance_verifiee;
-    if(!present && item.key===('doc_'+slugify('Contrat de Prêt'))) present=!!r.contrat_verifie;
+    var present=false;
+    if(item.source==='vehicle') {
+      present=!!(veh&&getDocFiles(veh,item.key).length>0);
+    } else if(item.resaLabel) {
+      present=isResaDocSatisfied(r, item.resaLabel);
+    } else {
+      present=getDocFiles(r,item.key).length>0;
+    }
     return {item:item, hasDoc:present};
   });
 
@@ -4591,18 +4751,26 @@ function mergeVehicleDocAnnexes(mainDoc, veh, r, annexType) {
       });
     }
     if(r) {
-      var resaAnnexDocs=[
-        {label:'Contrat de Prêt', source:r, key:'doc_contrat_de_pr_t'},
-        {label:'Mémo Assurance', source:r, key:'doc_assurance'},
-        {label:'Permis de Conduire', source:r, key:'doc_permis_chauffeur'}
-      ];
-      resaAnnexDocs.forEach(function(a){
-        var files=getDocFiles(a.source, a.key);
-        files.forEach(function(f){ toFetch.push({label:a.label, url:f.url, name:f.name}); });
-      });
+      if(isCourtoisieResa(r)) {
+        getRequiredDepartDocs(r).forEach(function(label){
+          getResaDocFiles(r, label).forEach(function(f){
+            toFetch.push({label:label, url:f.url, name:f.name});
+          });
+        });
+      } else {
+        var resaAnnexDocs=[
+          {label:'Contrat de Prêt', source:r, key:'doc_contrat_de_pr_t'},
+          {label:'Mémo Assurance', source:r, key:'doc_assurance'},
+          {label:'Permis de Conduire', source:r, key:'doc_permis_chauffeur'}
+        ];
+        resaAnnexDocs.forEach(function(a){
+          var files=getDocFiles(a.source, a.key);
+          files.forEach(function(f){ toFetch.push({label:a.label, url:f.url, name:f.name}); });
+        });
+      }
     }
   } else if(annexType==='retour') {
-    if(r) {
+    if(r && !isCourtoisieResa(r)) {
       var files=getDocFiles(r, 'doc_'+slugify('Rapport Conso'));
       files.forEach(function(f){ toFetch.push({label:'Rapport de Consommation', url:f.url, name:f.name}); });
     }
@@ -4843,18 +5011,19 @@ function renderDocsList() {
 
     // Documents
     if(APP.docsFilter==='all'||APP.docsFilter==='contrat'||APP.docsFilter==='etat') {
-      for(var k=0;k<RESA_DOCS.length;k++) {
-        var docKey='doc_'+slugify(RESA_DOCS[k]);
-        var docFilesList=getDocFiles(r, docKey);
+      var docsListForResa=getResaDocsForResa(r);
+      for(var k=0;k<docsListForResa.length;k++) {
+        var docKey='doc_'+slugify(docsListForResa[k]);
+        var docFilesList=getResaDocFiles(r, docsListForResa[k]);
         if(docFilesList.length===0) continue;
-        if(APP.docsFilter==='contrat' && !RESA_DOCS[k].toLowerCase().includes('contrat')) continue;
-        if(APP.docsFilter==='etat' && !RESA_DOCS[k].toLowerCase().includes('état')) continue;
-        var label=RESA_DOCS[k]+' · '+immat+' · '+r.vendeur+' · '+formatDate(r.date_start);
+        if(APP.docsFilter==='contrat' && !docsListForResa[k].toLowerCase().includes('contrat')) continue;
+        if(APP.docsFilter==='etat' && !docsListForResa[k].toLowerCase().includes('état')) continue;
+        var label=docsListForResa[k]+' · '+immat+' · '+r.vendeur+' · '+formatDate(r.date_start);
         if(search && !label.toLowerCase().includes(search)) continue;
         for(var dli=0;dli<docFilesList.length;dli++) {
           html+='<div class="doc-row">'+
             '<div class="doc-row-left" style="flex:1;flex-direction:column;align-items:flex-start;gap:2px">'+
-            '<span style="font-size:12px;font-weight:700">'+RESA_DOCS[k]+(docFilesList.length>1?' ('+(dli+1)+'/'+docFilesList.length+')':'')+'</span>'+
+            '<span style="font-size:12px;font-weight:700">'+esc(docsListForResa[k])+(docFilesList.length>1?' ('+(dli+1)+'/'+docFilesList.length+')':'')+'</span>'+
             '<span style="font-size:10px;color:var(--gray)">'+esc(immat)+' · '+esc(r.vendeur)+' · '+formatDate(r.date_start)+'</span></div>'+
             '<button class="btn btn-primary btn-xs" onclick="downloadResaDoc(\''+r.id+'\',\''+docKey+'\','+dli+')">↓ Télécharger</button></div>';
         }
@@ -7000,7 +7169,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.43').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.44').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
