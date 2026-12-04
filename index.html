@@ -975,7 +975,7 @@ input[type="file"] { display: none; }
 
 <script>
 // Nom affiché à l'écran et dans les PDF. À changer à chaque livraison.
-var APP_VERSION = 'v2.50 · 03/12/2026';
+var APP_VERSION = 'v2.51 · 04/12/2026';
 var APP_PUBLIC_URL = 'https://gca-fleet.github.io/Demo-gca/';
 var VAPID_PUBLIC_KEY = 'BExE4Q9T0vbB6RMg3oAJI1ZRkUiaTGgK1OnzTpZScUOJqg_VTJNAnGpBtDFHbm-6C_m59reGqIRsnx8_es6iXDU';
 
@@ -1161,7 +1161,7 @@ var VEH_DOCS_COURTOISIE_PRESENCE = [
   'Gilet jaune',
   'Triangle'
 ];
-var COURTOISIE_LOAN_UPLOAD_DOCS = ['Contrat de Prêt', 'Assurance'];
+var COURTOISIE_LOAN_UPLOAD_DOCS = ['Contrat de Prêt', 'Assurance', 'Permis Chauffeur'];
 var DEFAULT_VEHICLE_GROUP = 'Tracteurs de démonstration';
 var VEHICLE_GROUPS = [
   'Tracteurs de démonstration',
@@ -1223,6 +1223,23 @@ function vehicleNeedsAdBlue(v) {
 
 function isCourtoisieResa(r) {
   return isCourtoisieVehicle(getVehicle(r && r.vehicle_id));
+}
+
+function isDemoVehicle(vOrGroup) {
+  var group=typeof vOrGroup==='string'?vOrGroup:getVehicleGroup(vOrGroup);
+  return group==='Tracteurs de démonstration';
+}
+
+function isDemoResa(r) {
+  return isDemoVehicle(getVehicle(r && r.vehicle_id));
+}
+
+function requiresPermisUpload(r) {
+  return !isDemoResa(r);
+}
+
+function permisDocPdfLabel(r) {
+  return requiresPermisUpload(r)?'Permis de conduire chauffeur (téléversé)':'Permis de conduire chauffeur';
 }
 
 function parseJsonObject(val) {
@@ -1310,9 +1327,12 @@ function getLegacyDocVerifyField(label) {
 }
 
 function isResaDocSatisfied(r, label) {
+  if(label==='Permis Chauffeur' || label==='Permis') {
+    var permisFiles=getResaDocFiles(r, 'Permis Chauffeur').length>0;
+    if(requiresPermisUpload(r)) return permisFiles;
+    return permisFiles || !!r.permis_verifie;
+  }
   if(isCourtoisieResa(r)) {
-    var legacy=getLegacyDocVerifyField(label);
-    if(legacy==='permis_verifie') return !!r.permis_verifie;
     if(label==='Contrat de Prêt') return !!r.contrat_verifie || getResaDocFiles(r, 'Contrat de Prêt').length>0;
     if(label==='Assurance') return !!r.assurance_verifiee || getResaDocFiles(r, 'Assurance').length>0;
     return !!getDocsVerifies(r)['doc_'+slugify(label)];
@@ -2989,7 +3009,7 @@ function openResaDetail(id) {
   var resaDocsList=getResaDocsForResa(r);
   if(isCourtoisie) {
     html+='<div class="divider"></div><div class="section-title">Contrôle justificatifs dans la voiture</div>';
-    html+='<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:8px 10px;font-size:12px;color:#9A3412;margin-bottom:10px">Cochez chaque élément après vérification de sa présence dans le véhicule. Le permis du chauffeur se contrôle juste en dessous (lié au prêt).</div>';
+    html+='<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:8px 10px;font-size:12px;color:#9A3412;margin-bottom:10px">Cochez chaque élément après vérification de sa présence dans le véhicule. Le permis du chauffeur doit être téléversé sur le prêt (section dédiée ci-dessous).</div>';
     if(veh && !vehicleHasAllCourtoisieDocs(veh)) {
       html+='<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 10px;font-size:12px;color:#991B1B;margin-bottom:10px">⚠️ Carte grise et/ou assurance manquent sur la fiche véhicule. Complétez-les via Véhicules → Docs.</div>';
     }
@@ -3008,14 +3028,26 @@ function openResaDetail(id) {
       html+='Je confirme la présence de cet élément dans le véhicule au départ</label>';
       html+='</div>';
     }
-    var permisOk=!!r.permis_verifie;
-    var permisCbId='permisCheck_'+id;
-    html+='<div class="divider"></div><div class="section-title">Permis du chauffeur</div>';
+    var permisDocKey='doc_'+slugify('Permis Chauffeur');
+    var permisFiles=getResaDocFiles(r, 'Permis Chauffeur');
+    var permisOk=isResaDocSatisfied(r, 'Permis Chauffeur');
+    html+='<div class="divider"></div><div class="section-title">Permis du chauffeur (obligatoire)</div>';
+    html+='<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 10px;font-size:12px;color:#991B1B;margin-bottom:10px">Téléversement obligatoire — photographiez ou scannez le permis du chauffeur avant la signature du départ.</div>';
     html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
+    html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%">';
     html+='<div class="doc-row-left"><span style="font-size:15px">'+(permisOk?'✅':'⬜')+'</span>Permis de conduire (chauffeur)</div>';
-    html+='<label id="lbl_'+permisCbId+'" style="display:flex;align-items:center;gap:8px;font-size:12px;'+(permisOk?'color:#065F46':'color:var(--gray)')+';cursor:'+(canEditDocChecks(r)?'pointer':'default')+';padding-left:2px;transition:color 0.2s">';
-    html+='<input type="checkbox" id="'+permisCbId+'" '+(permisOk?'checked':'')+' '+(canEditDocChecks(r)?'':'disabled')+' onchange="saveDriverInfo(\''+id+'\');updateCheckLabel(this)" style="width:16px;height:16px;accent-color:#10B981;cursor:'+(canEditDocChecks(r)?'pointer':'default')+'">';
-    html+='Je confirme avoir contrôlé le permis du chauffeur pour ce prêt</label>';
+    html+='<div class="doc-row-actions">';
+    html+='<label class="btn btn-primary btn-xs" for="upDoc_'+permisDocKey+'_'+id+'">+ Fichier</label>';
+    html+='<input type="file" id="upDoc_'+permisDocKey+'_'+id+'" accept=".pdf,.doc,.docx,image/*" onchange="uploadResaDoc(\''+id+'\',\''+permisDocKey+'\',this)">';
+    html+='</div></div>';
+    for(var pfi=0;pfi<permisFiles.length;pfi++) {
+      html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 4px 22px;font-size:12px;color:var(--gray)">';
+      html+='<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(permisFiles[pfi].name||'document')+'</span>';
+      html+='<div style="display:flex;gap:6px;flex-shrink:0">';
+      html+='<button class="btn btn-light btn-xs" onclick="downloadResaDoc(\''+id+'\',\''+permisDocKey+'\','+pfi+')">↓</button>';
+      if(APP.isAdmin) html+='<button class="btn btn-danger btn-xs" onclick="deleteResaDoc(\''+id+'\',\''+permisDocKey+'\','+pfi+')">✕</button>';
+      html+='</div></div>';
+    }
     html+='</div>';
     var contratDocKey='doc_'+slugify('Contrat de Prêt');
     var contratFiles=getResaDocFiles(r, 'Contrat de Prêt');
@@ -3083,10 +3115,14 @@ function openResaDetail(id) {
       var isContrat=(docLabel==='Contrat de Prêt');
       var checkKey=isPermis?'permis_verifie':(isAssurance?'assurance_verifiee':(isContrat?'contrat_verifie':null));
       var checkConfirmed=checkKey?!!r[checkKey]:false;
-      var confirmed=hasDoc||checkConfirmed;
+      var permisUploadRequired=isPermis&&requiresPermisUpload(r);
+      var confirmed=permisUploadRequired?hasDoc:(hasDoc||checkConfirmed);
       var displayLabel=isPermis?'Permis de conduire (chauffeur)':(isAssurance?'Mémo assurance':(isContrat?'Contrat de prêt':docLabel));
 
       html+='<div class="doc-row" style="flex-direction:column;align-items:stretch;gap:6px">';
+      if(permisUploadRequired) {
+        html+='<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 10px;font-size:12px;color:#991B1B;margin-bottom:4px">Téléversement obligatoire du permis de conduire avant signature du départ.</div>';
+      }
       html+='<div style="display:flex;align-items:center;justify-content:space-between;width:100%">';
       html+='<div class="doc-row-left"><span style="font-size:15px">'+(confirmed?'✅':'⬜')+'</span>'+esc(displayLabel)+(docFiles.length>1?' ('+docFiles.length+')':'')+'</div>';
       html+='<div class="doc-row-actions">';
@@ -3101,7 +3137,7 @@ function openResaDetail(id) {
         if(APP.isAdmin) html+='<button class="btn btn-danger btn-xs" onclick="deleteResaDoc(\''+id+'\',\''+docKey+'\','+fi+')">✕</button>';
         html+='</div></div>';
       }
-      if(checkKey) {
+      if(checkKey && !(isPermis&&requiresPermisUpload(r))) {
         var cbId2=(isPermis?'permisCheck_':(isAssurance?'assuranceCheck_':'contratCheck_'))+id;
         var cbColor2=checkConfirmed?'color:#065F46':'color:var(--gray)';
         var cbDisabled2=canEditDocChecks(r)?'':'disabled';
@@ -3382,7 +3418,7 @@ function doDeleteResa(id) {
 function uploadResaDoc(resaId, docKey, input) {
   var file=input.files[0]; if(!file) return;
   var r=getResa(resaId); if(!r) return;
-  if(isCourtoisieResa(r) && !isCourtoisieLoanUploadKey(docKey)) { showAlert('Pour les voitures de courtoisie, seuls le contrat de prêt et le mémo assurance client se déposent sur le prêt. Les autres justificatifs sont sur la fiche véhicule (bouton Docs).', '📄'); input.value=''; return; }
+  if(isCourtoisieResa(r) && !isCourtoisieLoanUploadKey(docKey)) { showAlert('Pour les voitures de courtoisie, seuls le contrat de prêt, le permis chauffeur et le mémo assurance client se déposent sur le prêt. Les autres justificatifs sont sur la fiche véhicule (bouton Docs).', '📄'); input.value=''; return; }
   showLoader('Upload document...');
   var reader=new FileReader();
   reader.onload=function(e) {
@@ -3727,12 +3763,15 @@ function openSignaturePad(resaId, type, who) {
       if(!isResaDocSatisfied(r, requiredDocs[di])) docsManquants.push(requiredDocs[di]);
     }
     if(docsManquants.length>0) {
-      showAlert(
-        isCourtoisieResa(r)
-          ? ('À confirmer avant de signer : '+docsManquants.join(', ')+'. Cochez la présence dans la voiture et le contrôle du permis chauffeur.')
-          : ('Documents requis avant de signer : '+docsManquants.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.'),
-        '📋'
-      );
+      var signDocMsg;
+      if(isCourtoisieResa(r)) {
+        signDocMsg='À confirmer avant de signer : '+docsManquants.join(', ')+'. Cochez la présence dans la voiture et téléversez le permis du chauffeur.';
+      } else if(requiresPermisUpload(r)) {
+        signDocMsg='Documents requis avant de signer : '+docsManquants.join(', ')+'. Le permis doit être téléversé ; les autres documents peuvent être téléversés ou confirmés par case.';
+      } else {
+        signDocMsg='Documents requis avant de signer : '+docsManquants.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.';
+      }
+      showAlert(signDocMsg, '📋');
       return;
     }
   }
@@ -4014,7 +4053,7 @@ function addResaToZip(zip, r, folderPrefix, scope) {
       var cvKey='doc_'+slugify(courtoisieDocs[cvi]);
       fiche+=courtoisieDocs[cvi]+' (présence): '+(verifiesZip[cvKey]?'Oui':'Non')+'\n';
     }
-    fiche+='Permis chauffeur vérifié: '+(r.permis_verifie?'Oui':'Non')+'\n';
+    fiche+='Permis chauffeur (fichiers prêt): '+getResaDocFiles(r, 'Permis Chauffeur').length+'\n';
     fiche+='Contrat de prêt vérifié: '+(r.contrat_verifie?'Oui':'Non')+'\n';
     fiche+='Contrat de prêt (fichiers prêt): '+getResaDocFiles(r, 'Contrat de Prêt').length+'\n';
     var assurZipMeta=getCourtoisieAssuranceChoice(r, veh);
@@ -4034,7 +4073,7 @@ function addResaToZip(zip, r, folderPrefix, scope) {
   } else if(scope==='retour') {
     resaDocsForScope=[];
   } else if(scope==='depart' || scope==='all') {
-    resaDocsForScope=resaDocsForScope.concat(['Contrat de Prêt']);
+    resaDocsForScope=resaDocsForScope.concat(['Contrat de Prêt', 'Permis Chauffeur']);
   }
   for(var k=0;k<resaDocsForScope.length;k++) {
     var docLabelZip=resaDocsForScope[k];
@@ -4050,7 +4089,7 @@ function addResaToZip(zip, r, folderPrefix, scope) {
         promises.push(fetch(url).then(function(resp){return resp.blob();}).then(function(blob){
           zip.file(prefix+folder+name, blob);
         }).catch(function(){}));
-      })(docFilesZip[dfi].url, (dfi+1)+'_'+(docFilesZip[dfi].name||docLabelZip+'.pdf'), isCourtoisieResa(r)?'documents_vehicule/':'documents/');
+      })(docFilesZip[dfi].url, (dfi+1)+'_'+(docFilesZip[dfi].name||docLabelZip+'.pdf'), isCourtoisieResa(r)?(isCourtoisieLoanUploadLabel(docLabelZip)?'documents/':'documents_vehicule/'):'documents/');
     }
   }
   if(isCourtoisieResa(r) && veh && (scope==='all'||scope==='depart')) {
@@ -4154,7 +4193,10 @@ function genPdfDepart(resaId) {
     if(!isResaDocSatisfied(r, requiredPdfDocs[pdi])) missingPdfDocs.push(requiredPdfDocs[pdi]);
   }
   if(missingPdfDocs.length>0) {
-    showAlert('Documents requis avant de générer le rapport de départ : '+missingPdfDocs.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.', '📋');
+    var pdfDepartMsg=requiresPermisUpload(r)
+      ? ('Documents requis avant de générer le rapport de départ : '+missingPdfDocs.join(', ')+'. Le permis doit être téléversé ; les autres documents peuvent être téléversés ou confirmés par case.')
+      : ('Documents requis avant de générer le rapport de départ : '+missingPdfDocs.join(', ')+'. Téléversez le fichier ou cochez la confirmation pour chacun.');
+    showAlert(pdfDepartMsg, '📋');
     return;
   }
   showAlert('Les deux signatures (client et agent DAF Trucks) sont requises pour générer le rapport de départ.', '✍️');
@@ -4606,7 +4648,7 @@ function genPdfConfirmation(resaId, type, outputMode) {
     DEPART_DOCS=getRequiredDepartDocs(r).map(function(label){
       var isPermisLabel=(label==='Permis Chauffeur');
       var isContratLabel=(label==='Contrat de Prêt');
-      var itemLabel=isPermisLabel?'Permis de conduire chauffeur (contrôlé)':(isContratLabel?'Contrat de prêt (document prêt)':(label+' (présence vérifiée)'));
+      var itemLabel=isPermisLabel?permisDocPdfLabel(r):(isContratLabel?'Contrat de prêt (document prêt)':(label+' (présence vérifiée)'));
       return {
         label:itemLabel,
         source:'resa',
@@ -4627,7 +4669,7 @@ function genPdfConfirmation(resaId, type, outputMode) {
       {label:"Certificat d'homologation", source:'vehicle', key:'doc_certificat_homologation'},
       {label:'Agrément ADR (le cas échéant)', source:'vehicle', key:'doc_agr_ment_adr'},
       {label:'Contrat de prêt du véhicule', source:'resa', key:'doc_'+slugify('Contrat de Prêt'), resaLabel:'Contrat de Prêt'},
-      {label:'Permis de conduire chauffeur', source:'resa', key:'doc_'+slugify('Permis Chauffeur'), resaLabel:'Permis Chauffeur'},
+      {label:permisDocPdfLabel(r), source:'resa', key:'doc_'+slugify('Permis Chauffeur'), resaLabel:'Permis Chauffeur'},
       {label:'Mémo assurance', source:'resa', key:'doc_'+slugify('Assurance'), resaLabel:'Assurance'}
     ];
   }
@@ -4924,6 +4966,9 @@ function mergeVehicleDocAnnexes(mainDoc, veh, r, annexType) {
         getResaDocFiles(r, 'Contrat de Prêt').forEach(function(f){
           toFetch.push({label:'Contrat de Prêt', url:f.url, name:f.name});
         });
+        getResaDocFiles(r, 'Permis Chauffeur').forEach(function(f){
+          toFetch.push({label:'Permis de Conduire', url:f.url, name:f.name});
+        });
       } else {
         var resaAnnexDocs=[
           {label:'Contrat de Prêt', source:r, key:'doc_contrat_de_pr_t'},
@@ -5183,6 +5228,7 @@ function renderDocsList() {
         docsListForResa=[];
         if(getResaDocFiles(r, 'Contrat de Prêt').length) docsListForResa.push('Contrat de Prêt');
         if(getResaDocFiles(r, 'Assurance').length) docsListForResa.push('Assurance');
+        if(getResaDocFiles(r, 'Permis Chauffeur').length) docsListForResa.push('Permis Chauffeur');
       }
       for(var k=0;k<docsListForResa.length;k++) {
         var docKey='doc_'+slugify(docsListForResa[k]);
@@ -7377,7 +7423,7 @@ function rememberRunningAppVersion() {
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js?v=2.50').catch(function(e) {
+  navigator.serviceWorker.register('./sw.js?v=2.51').catch(function(e) {
     console.warn('registerServiceWorker:', e);
   });
 }
